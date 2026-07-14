@@ -1,0 +1,52 @@
+[package]
+name = "lumenshell"
+version = "0.8.7"
+edition = "2021"
+authors = ["LumenShell Contributors"]
+description = "LumenShell — Light through the geometry. An AI-human shell to interconnect systems."
+license = "MIT"
+readme = "README.md"
+keywords = ["shell", "cli", "repl", "ai", "agent"]
+categories = ["command-line-utilities"]
+repository = ""
+
+[[bin]]
+name = "lumen"
+path = "src/main.rs"
+
+[dependencies]
+# REPL line editor
+reedline = "0.38"
+# Terminal styling
+nu-ansi-term = "0.50"
+crossterm = "0.28"
+# Exact terminal column widths (no broken boxes)
+unicode-width = "0.2"
+# Error handling
+anyhow = "1"
+thiserror = "2"
+# Serialization (config + audit log + plugins)
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Time for audit / adaptive prefs
+chrono = { version = "0.4", features = ["serde"] }
+# Directories for config/data paths
+dirs = "6"
+# Regex for natural-language heuristics
+regex = "1"
+# Lazy static patterns
+once_cell = "1"
+# Pretty tables for rich output
+comfy-table = "7"
+# UUID for audit event ids
+uuid = { version = "1", features = ["v4"] }
+# Local/remote LLM HTTP (Ollama, OpenAI-compatible)
+ureq = { version = "2", features = ["json"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

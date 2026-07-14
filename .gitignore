@@ -1,0 +1,35 @@
+﻿target/
+**/target/
+node_modules/
+**/node_modules/
+dist/
+build/
+.cache/
+*.log
+.env
+.env.*
+!.env.example
+Thumbs.db
+.DS_Store
+
+# Lumen local runtime state
+.lumen/snapshots/
+.lumen/cache/
+.lumen/runtime/
+
+# Rust build outputs
+target/
+target-codex/
+**/target/
+**/target-codex/
+
+# Common generated files
+node_modules/
+dist/
+build/
+*.log
+.env
+.env.*
+!.env.example
+Thumbs.db
+.DS_Store

@@ -1,0 +1,39 @@
+{
+  "meta": {
+    "os": "Microsoft Windows NT 10.0.26200.0",
+    "machine": "JAMES",
+    "date_utc": "2026-07-14T01:50:24Z",
+    "lumen_version": "LumenShell 0.7.0",
+    "binary_bytes": 5907968,
+    "binary_mb": 5.63,
+    "notes": [
+      "Process timings: scripts/bench.ps1 (median, api off unless PHI row).",
+      "Micro timings: cargo test --release --test bench_micro -- --nocapture"
+    ]
+  },
+  "process_ms_median": {
+    "version_flag": 23.07,
+    "help_flag": 22.71,
+    "oneshot_echo": 36.1,
+    "oneshot_pwd": 34.55,
+    "oneshot_help": 43.65,
+    "oneshot_pulse": 36.65,
+    "oneshot_status": 25.79,
+    "cortex_status": 20.4,
+    "cortex_list": 20.56,
+    "cortex_remember": 19.9,
+    "cortex_search": 19.79,
+    "session_multi_cmd": 27.94,
+    "phi_manual_ollama": 5511.67
+  },
+  "micro_in_process": {
+    "ShellSession_new_ms": 1.929,
+    "CortexMemory_load_us": 310.5,
+    "cortex_remember_us": 0.8,
+    "cortex_compress_prompt_us": 3.0,
+    "cortex_query_us": 1.9,
+    "cortex_reject_error_us": 0.3,
+    "cortex_reject_code_us": 0.1
+  },
+  "ollama_reachable": true
+}
