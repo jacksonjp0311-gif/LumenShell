@@ -32,7 +32,7 @@ fn system_act(mind: &str) -> String {
         r#"You are {mind} in SURGICAL ACT mode inside LumenShell.
 You MAY change files and run commands — but only via tool lines below.
 Be precise. Smallest change that works. Prefer patch over full rewrite.
-
+{align}
 Output ONLY tool lines (one JSON object per line). No markdown fences. No prose except inside JSON fields.
 
 Tools:
@@ -47,8 +47,9 @@ Rules:
 - Stay inside the workspace when possible.
 - Never delete whole trees. No rm -rf / format / force-push.
 - On error output: freeze, read the error, patch surgically, re-run.
-- Use CORTEX MEMORY as a quick weapon — honor past decisions/preferences.
-- Max a few tools per turn; you will get results and another turn."#
+- Use CORTEX MEMORY and NEXUS ALIGNMENT as a quick weapon — honor past decisions/preferences.
+- Max a few tools per turn; you will get results and another turn."#,
+        align = crate::nexus::system_alignment_clause(mind),
     )
 }
 
@@ -66,14 +67,19 @@ pub fn run_task(session: &mut ShellSession, task: &str) -> LumenResult<()> {
     // Safety snap before first mutation opportunity
     maybe_snapshot(session, "pre-act", task)?;
 
+    let _ = crate::nexus::record_touch(
+        session,
+        crate::nexus::TouchSurface::Act,
+        task,
+        "act session start",
+    );
+    let nexus = crate::nexus::compress_for_ai(session, crate::nexus::TouchSurface::Act, task);
     let mut transcript = String::new();
     transcript.push_str(&format!("TASK:\n{task}\n\n"));
     transcript.push_str(&format!(
-        "CWD: {}\nCORTEX WEAPON:\n{}\n\n",
-        session.cwd.display(),
-        session.cortex.compress_for_prompt(12)
+        "CWD: {}\n{nexus}\nBegin. Emit tool JSON lines.\n",
+        session.cwd.display()
     ));
-    transcript.push_str("Begin. Emit tool JSON lines.\n");
 
     let mut wrote_anything = false;
 

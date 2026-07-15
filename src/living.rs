@@ -78,6 +78,34 @@ pub fn pulse(session: &mut ShellSession) -> LumenResult<Value> {
         .into(),
         format!("{} playbooks", session.recipes.recipes.len()),
     ]);
+    // Nexus / alignment mesh awareness (nonfatal)
+    let nexus_state = crate::forge_bridge::paths::discover_repository_root(&session.cwd)
+        .ok()
+        .map(|root| {
+            let lessons = crate::procedural::load_index(&root)
+                .map(|i| i.lessons.len())
+                .unwrap_or(0);
+            let bridge = crate::forge_bridge::try_load_index(&root)
+                .map(|i| i.document_count)
+                .unwrap_or(0);
+            let rna = crate::rna::transcript::load_active(&root)
+                .ok()
+                .flatten()
+                .map(|t| t.status.as_str())
+                .unwrap_or("idle");
+            format!("lessons={lessons} bridge={bridge} rna={rna}")
+        })
+        .unwrap_or_else(|| "outside-repo".into());
+    rows.push(vec![
+        "nexus".into(),
+        if nexus_state == "outside-repo" {
+            "idle"
+        } else {
+            "live"
+        }
+        .into(),
+        nexus_state,
+    ]);
     rows.push(vec![
         "plugins".into(),
         if session.plugins.plugins.is_empty() {

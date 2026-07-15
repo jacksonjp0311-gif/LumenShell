@@ -9,7 +9,7 @@ mod model;
 mod ribosome;
 mod splice;
 mod trace;
-mod transcript;
+pub(crate) mod transcript;
 mod translate;
 
 pub use model::{Codon, RnaStatus, RnaTranscript};
@@ -84,6 +84,12 @@ impl LumenCommand for RnaCmd {
 
 fn cmd_transcribe(session: &mut ShellSession, mission: &str) -> LumenResult<CommandOutput> {
     let repo = discover_repository_root(&session.cwd)?;
+    let _ = crate::nexus::record_touch(
+        session,
+        crate::nexus::TouchSurface::Rna,
+        mission,
+        "rna transcribe",
+    );
     let t = transcript::transcribe(&repo, mission)?;
     println!("{}", LumenTheme::heading().paint("RNA transcribed"));
     for ev in &t.stream {

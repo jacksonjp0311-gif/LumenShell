@@ -170,7 +170,7 @@ fn system_forge(mind: &str) -> String {
     format!(
         r#"You are Forge inside LumenShell (voice may show as {mind}).
 Emit ONLY JSON lines. No markdown. No ``` fences. No prose.
-
+{align}
 CRITICAL: Files only change when you emit a tool with "op". 
 Never claim success without a tool result. Never invent tools.
 
@@ -205,7 +205,8 @@ Rules:
 - Prefer patch over write for existing files.
 - After tools run you will receive RESULT lines — only then say worked/recap.
 - End with {{"op":"done","summary":"..."}} after real tool success.
-- The human approves each write/patch/run."#
+- The human approves each write/patch/run."#,
+        align = crate::nexus::system_alignment_clause(mind),
     )
 }
 
@@ -249,11 +250,16 @@ pub fn run_coding_session_opts(
     }
 
     let rules = load_rules_snippet(&session.cwd);
-    let cortex = session.cortex.compress_for_prompt(8);
-    // Bounded procedural lessons — ranked by task; never alter permissions.
-    let lessons = crate::procedural::compress_for_prompt(&session.cwd, task);
+    // Nexus: shared alignment mesh (lessons + bridge + doctrine + cortex slice)
+    let _ = crate::nexus::record_touch(
+        session,
+        crate::nexus::TouchSurface::Forge,
+        task,
+        "forge session start",
+    );
+    let nexus = crate::nexus::compress_for_ai(session, crate::nexus::TouchSurface::Forge, task);
     let mut transcript = format!(
-        "CWD: {}\nTASK:\n{task}\n\nPROJECT RULES (excerpt):\n{rules}\n\nCORTEX:\n{cortex}\n\n{lessons}\nBegin. Emit event + tool JSON lines.\n",
+        "CWD: {}\nTASK:\n{task}\n\nPROJECT RULES (excerpt):\n{rules}\n\n{nexus}\nBegin. Emit event + tool JSON lines.\n",
         session.cwd.display()
     );
 

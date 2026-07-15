@@ -25,6 +25,7 @@ pub mod loops;
 pub mod memory;
 pub mod mind;
 pub mod mind_anim;
+pub mod nexus;
 pub mod nl;
 pub mod parse_input;
 pub mod permissions;

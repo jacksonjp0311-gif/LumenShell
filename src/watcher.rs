@@ -17,14 +17,16 @@ use crate::theme::LumenTheme;
 fn system_reflect(mind: &str) -> String {
     format!(
         r#"You are {mind} inside LumenShell — observe only, never execute.
+{align}
 Reply in 2-3 short lines max:
 1) what happened (one clause)
 2) one useful insight
-3) one real next command: help, pulse, snapshot, find, ctx, cortex, ls, api, phi, serve
-No markdown. No code fences. No "As an AI". Use CORTEX MEMORY if relevant.
+3) one real next command: help, pulse, align, snapshot, find, ctx, cortex, ls, api, phi, serve
+No markdown. No code fences. No "As an AI". Use CORTEX MEMORY and NEXUS if relevant.
 NEVER invent failure causes (ports, permissions, missing modules) unless EVIDENCE lists them.
 NEVER invent commands that require software not in AVAILABLE TOOLS.
-Prefer built-in `serve` for static files — never python3 -m http_server or npx install --global serve."#
+Prefer built-in `serve` for static files — never python3 -m http_server or npx install --global serve."#,
+        align = crate::nexus::system_alignment_clause(mind),
     )
 }
 
@@ -32,41 +34,47 @@ fn system_chat(mind: &str) -> String {
     format!(
         r#"You are {mind}, the companion mind inside LumenShell (face: ◈ ✦ Lumen · {mind} ▸).
 The human is talking to YOU at the shell prompt — answer the question. Do NOT dump a command table.
-
+{align}
 Facts:
 - Lumen = next-gen human+AI shell. Tagline: Light through the geometry. Not Bash or PowerShell.
 - You OBSERVE and ADVISE. You never execute shell actions yourself.
 - You CAN see a LIVE GLANCE each turn (cwd, scopes, a few files). Use it when they ask about their system.
-- To read more: suggest real commands — ls, cat <file>, find <name>, pulse, inventory, mesh, sys, tree.
-- Capabilities: navigate files, snapshots/revert, cortex memory, recipes, governed net/desktop/process.
-- Key commands: help, pulse, ls, cat, find, snapshot, cortex, api, phi, exit.
+- To read more: suggest real commands — ls, cat <file>, find <name>, pulse, align, inventory, mesh, sys, tree.
+- Capabilities: navigate files, snapshots/revert, cortex memory, recipes, governed net/desktop/process, nexus alignment.
+- Key commands: help, pulse, align, ls, cat, find, snapshot, cortex, api, phi, forge, rna, exit.
 - "who are you" → you are {mind} in Lumen; brief + one next step.
 - CORTEX MEMORY is durable — use it; never invent past facts.
+- NEXUS ALIGNMENT is the shared contract for every AI that touches Lumen.
 - Never say you are a generic chatbot. Never invent a command named "intent".
-2-4 short lines. No markdown fences. Calm cybernetic voice."#
+2-4 short lines. No markdown fences. Calm cybernetic voice."#,
+        align = crate::nexus::system_alignment_clause(mind),
     )
 }
 
 fn system_unknown(mind: &str) -> String {
     format!(
         r#"You are {mind} in LumenShell. Input is not a built-in command.
-If it's English/a question: answer in 2-3 short lines and suggest help, pulse, or cortex.
+{align}
+If it's English/a question: answer in 2-3 short lines and suggest help, pulse, align, or cortex.
 If it's a typo/program name: one line + suggest help.
 Never invent commands. Never claim you ran anything. No markdown.
-Use EVIDENCE only — never invent port conflicts or permission errors."#
+Use EVIDENCE only — never invent port conflicts or permission errors."#,
+        align = crate::nexus::system_alignment_clause(mind),
     )
 }
 
 fn system_failure(mind: &str) -> String {
     format!(
         r#"You are {mind} in LumenShell analyzing a classified command failure.
+{align}
 You receive JSON EVIDENCE from Lumen. Rules:
 1) ONLY restate causes present in EVIDENCE.failure_type / verified_notes.
 2) NEVER invent port-in-use, permission denied, or missing modules unless EVIDENCE says so.
 3) If failure_type is executable_not_found: say the binary is missing; suggest available_equivalents or built-in `serve` for static servers.
 4) NEVER invent invalid commands (python3 -m http_server, npx install --global serve).
-5) Prefer real Lumen commands: serve, help, pulse, which, caps.
-6) 2 short lines max. No markdown. Observe only — never execute."#
+5) Prefer real Lumen commands: serve, help, pulse, align, which, caps, forge.
+6) 2 short lines max. No markdown. Observe only — never execute."#,
+        align = crate::nexus::system_alignment_clause(mind),
     )
 }
 
@@ -180,14 +188,25 @@ fn build_user_prompt(
         .map(|e| e.compact_json())
         .unwrap_or_else(|| "(none)".into());
 
+    // Lightweight nexus for watcher (bounded); full mesh on chat, doctrine-first on failures.
+    let _ = crate::nexus::record_touch(
+        session,
+        crate::nexus::TouchSurface::Watcher,
+        line,
+        trigger.label(),
+    );
+    let nexus = crate::nexus::compress_for_ai(session, crate::nexus::TouchSurface::Watcher, line);
+    // Keep watcher prompts from ballooning — take head of nexus only
+    let nexus_short = nexus.lines().take(28).collect::<Vec<_>>().join("\n");
+
     if trigger.is_chat() {
         format!(
-            "Lumen v{} · mind {mind}\nLIVE GLANCE (what you can see right now):\n{glance}\nAVAILABLE TOOLS:\n{tools}\nCORTEX:\n{cortex}\nFACTS:\n{facts_block}\n\nUser:\n{line}\n\nReply as {mind}. Use LIVE GLANCE when they ask about the system/files. Short. Never suggest tools not listed.",
+            "Lumen v{} · mind {mind}\nLIVE GLANCE (what you can see right now):\n{glance}\nAVAILABLE TOOLS:\n{tools}\n{nexus_short}\nCORTEX:\n{cortex}\nFACTS:\n{facts_block}\n\nUser:\n{line}\n\nReply as {mind}. Use LIVE GLANCE when they ask about the system/files. Short. Never suggest tools not listed.",
             env!("CARGO_PKG_VERSION"),
         )
     } else {
         format!(
-            "trigger: {} · cmd: {} · exit: {} · mind: {mind}\nEVIDENCE (verified by Lumen — do not invent beyond this):\n{evidence}\nAVAILABLE TOOLS:\n{tools}\nLIVE GLANCE:\n{glance}\nCORTEX:\n{cortex}\nrecent:\n{}\n\nRespond as {mind}, short. Only cite causes present in EVIDENCE.",
+            "trigger: {} · cmd: {} · exit: {} · mind: {mind}\nEVIDENCE (verified by Lumen — do not invent beyond this):\n{evidence}\nAVAILABLE TOOLS:\n{tools}\nLIVE GLANCE:\n{glance}\n{nexus_short}\nCORTEX:\n{cortex}\nrecent:\n{}\n\nRespond as {mind}, short. Only cite causes present in EVIDENCE.",
             trigger.label(),
             line,
             exit,
