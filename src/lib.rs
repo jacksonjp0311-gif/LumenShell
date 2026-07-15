@@ -31,6 +31,7 @@ pub mod permissions;
 pub mod pipeline;
 pub mod plugins;
 pub mod power;
+pub mod procedural;
 pub mod prompt;
 pub mod protocol;
 pub mod providers;

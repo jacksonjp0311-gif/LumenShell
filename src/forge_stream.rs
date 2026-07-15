@@ -250,8 +250,10 @@ pub fn run_coding_session_opts(
 
     let rules = load_rules_snippet(&session.cwd);
     let cortex = session.cortex.compress_for_prompt(8);
+    // Bounded procedural lessons — ranked by task; never alter permissions.
+    let lessons = crate::procedural::compress_for_prompt(&session.cwd, task);
     let mut transcript = format!(
-        "CWD: {}\nTASK:\n{task}\n\nPROJECT RULES (excerpt):\n{rules}\n\nCORTEX:\n{cortex}\n\nBegin. Emit event + tool JSON lines.\n",
+        "CWD: {}\nTASK:\n{task}\n\nPROJECT RULES (excerpt):\n{rules}\n\nCORTEX:\n{cortex}\n\n{lessons}\nBegin. Emit event + tool JSON lines.\n",
         session.cwd.display()
     );
 

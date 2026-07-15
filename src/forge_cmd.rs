@@ -38,6 +38,7 @@ impl LumenCommand for ForgeCmd {
          forge doctor              verify repository and toolchain health\n\
          forge graph               show the cached repository topology\n\
          forge bridge …            cybernetic information bridge (init/scan/query/…)\n\
+         forge lessons …           procedural lessons (list/seed/rank/confirm)\n\
          forge skills              list skills (external Forge if present)\n\
          forge ext <args…>         run standalone Desktop/Forge binary\n\
          forge                     show this help\n\
@@ -82,6 +83,7 @@ impl LumenCommand for ForgeCmd {
             "doctor" => crate::forge_native::run_doctor(session),
             "graph" => crate::forge_native::run_graph(session),
             "bridge" => crate::forge_bridge::run_bridge(session, &rest[1..]),
+            "lessons" | "lesson" => crate::procedural::run_lessons(session, &rest[1..]),
             "skills" => run_external(session, &["skills".into()]),
             "sessions" => run_external(session, &["sessions".into()]),
             "ext" | "external" | "cli" => {
