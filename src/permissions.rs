@@ -511,7 +511,7 @@ pub fn scopes_for_command(name: &str) -> Vec<Scope> {
             vec![]
         }
         "cd" | "ls" | "dir" | "which" => vec![Scope::Filesystem],
-        "exec" | "jobs" | "job" | "serve" | "stop" | "forge" => vec![Scope::Process],
+        "exec" | "jobs" | "job" | "serve" | "stop" | "forge" | "rna" => vec![Scope::Process],
         "env" => vec![Scope::System],
         "install" | "setup" | "desktop-icon" => vec![Scope::Desktop],
         "audit" => vec![],

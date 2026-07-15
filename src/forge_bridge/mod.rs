@@ -6,9 +6,9 @@
 
 mod doctor;
 mod extract;
-mod model;
+pub(crate) mod model;
 mod packet;
-mod paths;
+pub(crate) mod paths;
 mod promote;
 mod query;
 mod receipts;

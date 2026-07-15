@@ -669,6 +669,7 @@ fn ensure_runtime_exclusions(root: &Path) -> LumenResult<()> {
     let rules = [
         "# Lumen Forge runtime state",
         ".lumen/forge/",
+        ".lumen/rna/",
         ".lumen/vault/",
         ".lumen/missions/",
         ".lumen/genome/",

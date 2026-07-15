@@ -37,6 +37,7 @@ pub mod providers;
 pub mod recipe;
 pub mod repl;
 pub mod resolve;
+pub mod rna;
 pub mod runtime_caps;
 pub mod serve;
 pub mod shell;

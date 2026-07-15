@@ -51,6 +51,7 @@ pub fn register_builtins(reg: &mut CommandRegistry) {
     reg.register(Box::new(IncCmd));
     crate::power::register_power(reg);
     crate::api_cmd::register_api_commands(reg);
+    crate::rna::register(reg);
     crate::serve::register(reg);
     crate::forge_cmd::register(reg);
 }
