@@ -29,9 +29,8 @@ fn main() {
             );
             eprintln!(
                 "{}",
-                LumenTheme::muted().paint(
-                    "Try again, or run: lumen -c help   |   report this if it repeats."
-                )
+                LumenTheme::muted()
+                    .paint("Try again, or run: lumen -c help   |   report this if it repeats.")
             );
             // Ensure raw mode is off if reedline panicked mid-read.
             let _ = crossterm::terminal::disable_raw_mode();
@@ -71,15 +70,13 @@ fn real_main() -> anyhow::Result<()> {
 
     // Desktop install: lumen install
     if args.iter().any(|a| a == "install" || a == "--install") {
-        let report = lumenshell::install::install_desktop()
-            .context("desktop install failed")?;
+        let report = lumenshell::install::install_desktop().context("desktop install failed")?;
         lumenshell::install::print_report(&report);
         return Ok(());
     }
 
     // Interactive REPL (or simple line mode if stdin is not a TTY).
-    let mut session =
-        ShellSession::new().context("failed to initialize LumenShell session")?;
+    let mut session = ShellSession::new().context("failed to initialize LumenShell session")?;
     lumenshell::theme::apply_preset(&session.config.theme_preset);
 
     if tty::stdin_is_tty() {
@@ -91,8 +88,7 @@ fn real_main() -> anyhow::Result<()> {
 }
 
 fn run_oneshot(cmd: &str) -> anyhow::Result<()> {
-    let mut session =
-        ShellSession::new().context("failed to initialize LumenShell session")?;
+    let mut session = ShellSession::new().context("failed to initialize LumenShell session")?;
     lumenshell::theme::apply_preset(&session.config.theme_preset);
     let registry = lumenshell::commands::CommandRegistry::default();
     // Multi-line -c support: split on newlines

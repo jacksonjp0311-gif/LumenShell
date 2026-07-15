@@ -159,14 +159,7 @@ impl JobTable {
         let mut items: Vec<_> = self
             .jobs
             .values()
-            .map(|j| {
-                (
-                    j.id,
-                    j.display_name(),
-                    j.state.as_str(),
-                    j.command.clone(),
-                )
-            })
+            .map(|j| (j.id, j.display_name(), j.state.as_str(), j.command.clone()))
             .collect();
         items.sort_by_key(|(id, _, _, _)| *id);
         items

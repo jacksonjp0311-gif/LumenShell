@@ -54,12 +54,8 @@ fn exit_127_maps_to_executable_not_found() {
 #[test]
 fn missing_executable_evidence_shape() {
     let caps = CapabilityRegistry::default();
-    let ev = evidence_missing_executable(
-        "python3 -m http.server 4173",
-        "workspace",
-        "python3",
-        &caps,
-    );
+    let ev =
+        evidence_missing_executable("python3 -m http.server 4173", "workspace", "python3", &caps);
     assert_eq!(ev.exit_code, 127);
     assert_eq!(ev.failure_type, Some(FailureType::ExecutableNotFound));
     assert_eq!(ev.missing_executable.as_deref(), Some("python3"));
@@ -72,12 +68,8 @@ fn missing_executable_evidence_shape() {
 #[test]
 fn phi_suppressed_for_missing_python_http_server() {
     let caps = CapabilityRegistry::default();
-    let ev = evidence_missing_executable(
-        "python3 -m http.server 4173",
-        "workspace",
-        "python3",
-        &caps,
-    );
+    let ev =
+        evidence_missing_executable("python3 -m http.server 4173", "workspace", "python3", &caps);
     let rec = try_local_recovery(&ev, &caps).expect("local recovery");
     assert!(rec.suppress_phi);
     assert_eq!(rec.suggest.as_deref(), Some("serve 4173"));

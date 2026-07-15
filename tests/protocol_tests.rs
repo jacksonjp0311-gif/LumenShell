@@ -1,6 +1,6 @@
 //! Integration-style tests for the agent protocol, tokenizer, NL, and pipelines.
 
-use lumenshell::commands::{tokenize, interpret_natural_language};
+use lumenshell::commands::{interpret_natural_language, tokenize};
 use lumenshell::nl;
 use lumenshell::pipeline::{has_pipeline_syntax, parse_pipeline};
 use lumenshell::protocol::{format_agent_message, parse_agent_message};
@@ -33,8 +33,7 @@ fn tokenize_quotes() {
 fn tokenize_windows_path_keeps_backslashes() {
     let tokens = tokenize(r#"C:\Users\jacks\LumenShell\run.cmd -c echo"#);
     assert_eq!(
-        tokens[0],
-        r"C:\Users\jacks\LumenShell\run.cmd",
+        tokens[0], r"C:\Users\jacks\LumenShell\run.cmd",
         "backslash must not be eaten as escape"
     );
     assert_eq!(tokens[1], "-c");

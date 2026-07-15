@@ -65,11 +65,9 @@ impl Command for ServeCmd {
         });
 
         let short = short_path(&root, &session.cwd);
-        let label = session.jobs.register_managed(
-            format!("serve {short}"),
-            stop,
-            "serve",
-        )?;
+        let label = session
+            .jobs
+            .register_managed(format!("serve {short}"), stop, "serve")?;
         println!(
             "{} Serving {}",
             LumenTheme::accent().paint("✦"),
@@ -240,7 +238,12 @@ fn handle_client(mut stream: TcpStream, root: &Path) -> std::io::Result<()> {
     let path_raw = parts.next().unwrap_or("/");
 
     if method != "GET" && method != "HEAD" {
-        write_response(&mut stream, 405, "text/plain; charset=utf-8", b"Method Not Allowed")?;
+        write_response(
+            &mut stream,
+            405,
+            "text/plain; charset=utf-8",
+            b"Method Not Allowed",
+        )?;
         return Ok(());
     }
 
@@ -286,7 +289,12 @@ fn safe_join(root: &Path, rel: &str) -> PathBuf {
     out
 }
 
-fn write_response(stream: &mut TcpStream, status: u16, content_type: &str, body: &[u8]) -> std::io::Result<()> {
+fn write_response(
+    stream: &mut TcpStream,
+    status: u16,
+    content_type: &str,
+    body: &[u8],
+) -> std::io::Result<()> {
     write_response_headers(stream, status, content_type, body.len())?;
     stream.write_all(body)?;
     Ok(())
@@ -440,7 +448,11 @@ mod tests {
     fn safe_join_blocks_parent() {
         let root = PathBuf::from("/srv/www");
         let joined = safe_join(&root, "../etc/passwd");
-        assert!(joined.starts_with(&root) || joined == root.join("etc").join("passwd") || !joined.display().to_string().contains(".."));
+        assert!(
+            joined.starts_with(&root)
+                || joined == root.join("etc").join("passwd")
+                || !joined.display().to_string().contains("..")
+        );
         // ParentDir components are skipped
         assert_eq!(joined, root.join("etc").join("passwd"));
     }

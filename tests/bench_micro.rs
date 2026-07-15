@@ -92,20 +92,16 @@ fn micro_cortex_and_session() {
     });
 
     println!();
-    println!("  (session_ms={session_ms:.3} remember_ms={remember_ms:.3} compress_ms={compress_ms:.3})");
+    println!(
+        "  (session_ms={session_ms:.3} remember_ms={remember_ms:.3} compress_ms={compress_ms:.3})"
+    );
     println!("  (query_ms={query_ms:.3} reject_err_ms={reject_err_ms:.3} reject_code_ms={reject_code_ms:.3} load_ms={load_ms:.3})");
     println!("  events before={base_len} after={}", mem.events.len());
     println!();
 
     // Sanity: filters must reject
-    assert!(
-        !mem.remember(
-            EventKind::Note,
-            "error: boom failed",
-            "bench",
-            vec![]
-        )
-        .unwrap()
-    );
+    assert!(!mem
+        .remember(EventKind::Note, "error: boom failed", "bench", vec![])
+        .unwrap());
     assert!(Duration::from_secs(0) < Duration::from_secs(1));
 }

@@ -321,8 +321,7 @@ fn run_line_safe(line: &str, session: &mut ShellSession, registry: &CommandRegis
                     .unwrap_or("?")
                     .to_string();
                 let cwd_name = session.prompt_dir.clone();
-                let evidence =
-                    evidence_missing_executable(line, &cwd_name, &name, &session.caps);
+                let evidence = evidence_missing_executable(line, &cwd_name, &name, &session.caps);
                 report_failure(session, &evidence);
             }
         }
@@ -492,9 +491,8 @@ fn process_line_inner(
         );
         eprintln!(
             "{}",
-            LumenTheme::muted().paint(
-                "or run one-shots:  exec powershell -NoProfile -Command \"...\""
-            )
+            LumenTheme::muted()
+                .paint("or run one-shots:  exec powershell -NoProfile -Command \"...\"")
         );
         eprintln!(
             "{}",
@@ -696,10 +694,7 @@ fn dispatch_work(
                 "cannot background a builtin - use an external program with &".into(),
             ));
         }
-        if matches!(
-            resolution.kind,
-            ResolvedKind::MissingExecutable { .. }
-        ) {
+        if matches!(resolution.kind, ResolvedKind::MissingExecutable { .. }) {
             let cwd_name = session.prompt_dir.clone();
             let evidence =
                 evidence_missing_executable(&tokens.join(" "), &cwd_name, &cmd_name, &session.caps);
@@ -810,12 +805,8 @@ fn dispatch_work(
         let code = session.last_exit;
         if code == 127 {
             let cwd_name = session.prompt_dir.clone();
-            let evidence = evidence_missing_executable(
-                &tokens.join(" "),
-                &cwd_name,
-                &cmd_name,
-                &session.caps,
-            );
+            let evidence =
+                evidence_missing_executable(&tokens.join(" "), &cwd_name, &cmd_name, &session.caps);
             report_failure(session, &evidence);
         } else {
             let ft = classify_failure(code, None, None);
@@ -872,11 +863,7 @@ fn report_failure(session: &mut ShellSession, evidence: &ExecEvidence) {
             session.skip_next_reflect = true;
         }
     }
-    crate::act::note_cmd_error(
-        session,
-        &evidence.command,
-        &evidence.compact_json(),
-    );
+    crate::act::note_cmd_error(session, &evidence.command, &evidence.compact_json());
     session.last_evidence = Some(evidence.clone());
 }
 
@@ -1146,10 +1133,7 @@ fn spawn_external(tokens: &[String]) -> LumenResult<i32> {
     #[cfg(windows)]
     let mut cmd = {
         let p = Path::new(program);
-        let extension = p
-            .extension()
-            .and_then(|e| e.to_str())
-            .unwrap_or_default();
+        let extension = p.extension().and_then(|e| e.to_str()).unwrap_or_default();
         if extension.eq_ignore_ascii_case("cmd") || extension.eq_ignore_ascii_case("bat") {
             let mut c = Command::new("cmd");
             c.arg("/C");
@@ -1190,9 +1174,7 @@ fn spawn_external(tokens: &[String]) -> LumenResult<i32> {
                 // Caller classifies + reports; avoid inventing causes here.
                 Ok(127)
             } else if e.kind() == io::ErrorKind::PermissionDenied {
-                Err(LumenError::Other(format!(
-                    "permission denied: {program}"
-                )))
+                Err(LumenError::Other(format!("permission denied: {program}")))
             } else {
                 Err(LumenError::Other(format!("failed to run '{program}': {e}")))
             }

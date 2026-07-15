@@ -7,7 +7,9 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 /// Known tools Lumen may suggest or rewrite around.
-pub const TRACKED: &[&str] = &["git", "python3", "python", "py", "node", "npm", "npx", "php"];
+pub const TRACKED: &[&str] = &[
+    "git", "python3", "python", "py", "node", "npm", "npx", "php",
+];
 
 #[derive(Debug, Clone)]
 pub struct ToolInfo {

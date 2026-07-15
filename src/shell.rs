@@ -281,7 +281,9 @@ fn probe_git(cwd: &std::path::Path) -> Option<(String, bool)> {
     if !branch_out.status.success() {
         return None;
     }
-    let branch = String::from_utf8_lossy(&branch_out.stdout).trim().to_string();
+    let branch = String::from_utf8_lossy(&branch_out.stdout)
+        .trim()
+        .to_string();
     if branch.is_empty() {
         return None;
     }
@@ -293,7 +295,7 @@ fn probe_git(cwd: &std::path::Path) -> Option<(String, bool)> {
         .stderr(std::process::Stdio::null())
         .output()
         .ok()?;
-    let dirty = dirty_out.status.success()
-        && !String::from_utf8_lossy(&dirty_out.stdout).trim().is_empty();
+    let dirty =
+        dirty_out.status.success() && !String::from_utf8_lossy(&dirty_out.stdout).trim().is_empty();
     Some((branch, dirty))
 }

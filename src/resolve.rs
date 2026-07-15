@@ -122,9 +122,7 @@ pub fn resolve_tokens(
     }
 
     Resolution {
-        kind: ResolvedKind::MissingExecutable {
-            name: head.clone(),
-        },
+        kind: ResolvedKind::MissingExecutable { name: head.clone() },
         command_name: Some(head.clone()),
         tokens: tokens.to_vec(),
     }
@@ -192,7 +190,9 @@ pub fn evidence_missing_executable(
         missing_executable: Some(missing.to_string()),
         available_equivalents: caps.equivalents_for(missing),
         stderr_snippet: Some(format!("command not found: {missing}")),
-        verified_notes: vec![format!("Lumen verified executable '{missing}' is not on PATH")],
+        verified_notes: vec![format!(
+            "Lumen verified executable '{missing}' is not on PATH"
+        )],
     }
 }
 
@@ -208,7 +208,10 @@ pub struct LocalRecovery {
 }
 
 /// Handle routine failures without PHI.
-pub fn try_local_recovery(evidence: &ExecEvidence, caps: &CapabilityRegistry) -> Option<LocalRecovery> {
+pub fn try_local_recovery(
+    evidence: &ExecEvidence,
+    caps: &CapabilityRegistry,
+) -> Option<LocalRecovery> {
     let ft = evidence.failure_type?;
     match ft {
         FailureType::ExecutableNotFound => {
@@ -331,10 +334,7 @@ fn rewrite_python_command(command: &str, missing: &str, replacement: &str) -> Op
 }
 
 /// Whether PHI should be called for this failure (after local recovery attempt).
-pub fn needs_phi_interpretation(
-    evidence: &ExecEvidence,
-    local: Option<&LocalRecovery>,
-) -> bool {
+pub fn needs_phi_interpretation(evidence: &ExecEvidence, local: Option<&LocalRecovery>) -> bool {
     if let Some(l) = local {
         if l.suppress_phi {
             return false;
@@ -362,7 +362,10 @@ mod tests {
             classify_failure(127, Some("command not found: foo"), Some("foo")),
             FailureType::ExecutableNotFound
         );
-        assert_eq!(classify_failure(127, None, None), FailureType::ExecutableNotFound);
+        assert_eq!(
+            classify_failure(127, None, None),
+            FailureType::ExecutableNotFound
+        );
     }
 
     #[test]

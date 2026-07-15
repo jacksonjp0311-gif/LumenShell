@@ -130,12 +130,7 @@ pub fn run_task(session: &mut ShellSession, task: &str) -> LumenResult<()> {
             // Error freeze: if run failed, stop applying more tools this round
             // so the mind sees the failure next turn.
             if matches!(op, ToolOp::Run { .. }) && result.starts_with("EXIT ") {
-                let code = result
-                    .lines()
-                    .next()
-                    .and_then(|l| l.strip_prefix("EXIT "))
-                    .and_then(|c| c.parse::<i32>().ok())
-                    .unwrap_or(1);
+                let code = parse_exit_code(&result).unwrap_or(1);
                 if code != 0 {
                     println!(
                         "  {}",
@@ -568,6 +563,15 @@ fn append_receipt(session: &ShellSession, round: usize, op: &str, result: &str) 
     Ok(())
 }
 
+fn parse_exit_code(result: &str) -> Option<i32> {
+    result
+        .lines()
+        .next()
+        .and_then(|l| l.strip_prefix("EXIT "))
+        .and_then(|rest| rest.split_whitespace().next())
+        .and_then(|code| code.parse::<i32>().ok())
+}
+
 fn truncate(s: &str, max: usize) -> String {
     if s.chars().count() <= max {
         s.to_string()
@@ -602,4 +606,128 @@ mod tests {
         assert!(is_blocked_cmd("cargo test && del src\\lib.rs"));
         assert!(is_blocked_cmd("powershell -c Get-ChildItem"));
     }
+
+    #[test]
+    fn parse_exit_code_parses_only_first_token() {
+        assert_eq!(
+            parse_exit_code("EXIT 0 (73ms)\nSTDOUT:\nSTDERR:\n"),
+            Some(0)
+        );
+        assert_eq!(
+            parse_exit_code("EXIT 1 (12ms)\nSTDOUT:\nSTDERR:\n"),
+            Some(1)
+        );
+        assert_eq!(
+            parse_exit_code("EXIT 101 (5ms)\nSTDOUT:\nSTDERR:\n"),
+            Some(101)
+        );
+        assert_eq!(parse_exit_code("EXIT 0\nSTDOUT:\nSTDERR:\n"), Some(0));
+        assert_eq!(
+            parse_exit_code("EXIT 42 (0ms)\nSTDOUT:\nSTDERR:\n"),
+            Some(42)
+        );
+        assert_eq!(
+            parse_exit_code("EXIT -1 (1ms)\nSTDOUT:\nSTDERR:\n"),
+            Some(-1)
+        );
+        assert_eq!(parse_exit_code("EXIT abc (1ms)\nSTDOUT:\nSTDERR:\n"), None);
+        assert_eq!(parse_exit_code("STDOUT:\nSTDERR:\n"), None);
+    }
+
+    #[test]
+    fn freeze_gate_treats_exit_0_as_success() {
+        let result = "EXIT 0 (73ms)\nSTDOUT:\nhello\nSTDERR:\n";
+        assert_eq!(parse_exit_code(result), Some(0));
+        assert!(parse_exit_code(result).unwrap_or(1) == 0);
+    }
+
+    #[test]
+    fn freeze_gate_treats_nonzero_as_failure() {
+        assert_eq!(
+            parse_exit_code("EXIT 1 (12ms)\nSTDOUT:\nSTDERR:\n"),
+            Some(1)
+        );
+        assert_eq!(
+            parse_exit_code("EXIT 101 (5ms)\nSTDOUT:\nSTDERR:\n"),
+            Some(101)
+        );
+        assert_ne!(
+            parse_exit_code("EXIT 1 (12ms)\nSTDOUT:\nSTDERR:\n").unwrap_or(0),
+            0
+        );
+        assert_ne!(
+            parse_exit_code("EXIT 101 (5ms)\nSTDOUT:\nSTDERR:\n").unwrap_or(0),
+            0
+        );
+    }
+}
+
+/// Run a bounded recursive evolution loop.
+///
+/// This is intentionally finite. Each cycle re-enters the existing surgical
+/// act path, which creates a safety snapshot and records operation receipts.
+/// A cycle stops immediately when act mode records a failure.
+pub fn run_recursive_task(session: &mut ShellSession, task: &str) -> LumenResult<()> {
+    const MAX_EVOLUTION_CYCLES: usize = 3;
+    let mind = session.mind_name();
+
+    println!(
+        "  {}",
+        LumenTheme::heading().paint(format!(
+            "NEMO {mind} - governed recursive evolution - {MAX_EVOLUTION_CYCLES} cycles maximum"
+        ))
+    );
+
+    for cycle in 1..=MAX_EVOLUTION_CYCLES {
+        session.last_act_error = None;
+        println!(
+            "  {}",
+            LumenTheme::accent().paint(format!(
+                "== evolution cycle {cycle}/{MAX_EVOLUTION_CYCLES} =="
+            ))
+        );
+
+        let cycle_task = format!(
+            r#"GOVERNED SELF-IMPROVEMENT DIRECTIVE
+
+Primary objective:
+{task}
+
+Cycle:
+{cycle}/{MAX_EVOLUTION_CYCLES}
+
+Required method:
+1. Read the repository state, relevant source, tests, AGENTS.md, and existing Cortex guidance.
+2. Identify exactly one highest-value improvement connected to the objective.
+3. State the falsifiable success condition internally before mutation.
+4. Make the smallest reversible change.
+5. Run formatting, focused tests, then broader validation when affordable.
+6. On any failure, freeze, inspect evidence, repair once, and re-run.
+7. Preserve existing permissions, security boundaries, snapshots, audit trails, and API-key secrecy.
+8. Never weaken tests or silence warnings merely to pass.
+9. Never modify the recursion ceiling or grant yourself permissions.
+10. Finish with a concise evidence-based receipt. A model assertion is not validation.
+
+Do not begin another independent feature in this cycle."#
+        );
+
+        run_task(session, &cycle_task)?;
+
+        if session.last_act_error.is_some() {
+            println!(
+                "  {}",
+                LumenTheme::warn_style().paint(
+                    "recursive evolution stopped because a validation or tool failure was captured"
+                )
+            );
+            break;
+        }
+    }
+
+    println!(
+        "  {}",
+        LumenTheme::success_style()
+            .paint("governed recursion complete - human review required before durable learning")
+    );
+    Ok(())
 }

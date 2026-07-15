@@ -37,6 +37,7 @@ impl Command for PhiCmd {
          phi lessons         learning receipt status\n\
          phi train dataset   export approved JSONL examples\n\
          phi act <task>      bounded workspace agent (snapshot + receipts)\n\
+         phi recurse <task>  governed three-cycle self-improvement loop\n\
          phi fix [hint]      repair the last captured failure\n\
          phi <question>      ask the active mind (does not execute)"
     }
@@ -175,6 +176,15 @@ impl Command for PhiCmd {
                 crate::act::run_task(s, &task)?;
                 s.skip_next_reflect = true;
             }
+            "recurse" | "recursive" | "evolve" | "transcend" => {
+                let task = args[1..].join(" ");
+                if task.trim().is_empty() {
+                    return Ok(CommandOutput::err(1, "phi recurse <task>"));
+                }
+                ensure_mind_ready(s);
+                crate::act::run_recursive_task(s, &task)?;
+                s.skip_next_reflect = true;
+            }
             "fix" | "repair" => {
                 ensure_mind_ready(s);
                 crate::act::run_fix(s, &args[1..].join(" "))?;
@@ -264,7 +274,7 @@ impl Command for ApiCmd {
         "Select AI provider (Ollama / OpenRouter / xAI)"
     }
     fn help(&self) -> &str {
-        "api                 list providers\napi ollama|openrouter|xai|off\napi model <name>     set model id\napi endpoint <url>   set Ollama base URL"
+        "api                 list providers\napi ollama|openrouter|xai|off\napi model <name>     set model id\napi key [clear]      load/clear OpenRouter key for this session\napi endpoint <url>   set Ollama base URL"
     }
     fn run(&self, args: &[String], s: &mut ShellSession) -> LumenResult<CommandOutput> {
         if args.is_empty() {
@@ -274,6 +284,17 @@ impl Command for ApiCmd {
         match args[0].to_lowercase().as_str() {
             "list" | "ls" | "menu" => {
                 print_api_menu(s);
+            }
+            "key" | "token" => {
+                if args.get(1).map(|v| v.as_str()) == Some("clear") {
+                    providers::clear_openrouter_session_key();
+                    println!(
+                        "{}",
+                        LumenTheme::muted().paint("OpenRouter session key cleared")
+                    );
+                } else {
+                    prompt_openrouter_key()?;
+                }
             }
             "model" => {
                 let m = args
@@ -316,6 +337,9 @@ impl Command for ApiCmd {
                         "unknown provider '{other}' — try: ollama · openrouter · xai · off"
                     ))
                 })?;
+                if kind == ProviderKind::OpenRouter {
+                    ensure_openrouter_key()?;
+                }
                 s.watcher_provider = kind;
                 s.config.watcher_provider = kind.as_str().into();
                 if kind == ProviderKind::Off {
@@ -352,6 +376,42 @@ impl Command for ApiCmd {
         }
         Ok(CommandOutput::ok())
     }
+}
+
+fn ensure_openrouter_key() -> LumenResult<()> {
+    if providers::has_openrouter_key() {
+        return Ok(());
+    }
+    prompt_openrouter_key()
+}
+
+fn prompt_openrouter_key() -> LumenResult<()> {
+    println!(
+        "{}",
+        LumenTheme::heading().paint("OpenRouter authentication")
+    );
+    println!(
+        "  {}",
+        LumenTheme::muted().paint(
+            "Paste your key below. Input is hidden and retained only for this Lumen process."
+        )
+    );
+    let key = rpassword::prompt_password("  OpenRouter key: ")
+        .map_err(|e| LumenError::Other(format!("could not read OpenRouter key: {e}")))?;
+    let key = key.trim().to_string();
+    if key.is_empty() {
+        return Err(LumenError::InvalidArgs(
+            "OpenRouter key cannot be empty".into(),
+        ));
+    }
+    providers::set_openrouter_session_key(key);
+    println!(
+        "{}",
+        LumenTheme::success_style().paint(
+            "OpenRouter key loaded in memory - not written to config, Cortex, history, or receipts"
+        )
+    );
+    Ok(())
 }
 
 fn print_api_menu(s: &ShellSession) {

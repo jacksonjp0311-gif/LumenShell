@@ -33,6 +33,10 @@ impl LumenCommand for ForgeCmd {
          forge --yolo <task>       auto-approve tools (like Grok yolo)\n\
          forge code <task>         same as forge <task>\n\
          forge fix [hint]          fix last failure (still asks)\n\
+         forge init                initialize Rust-native Forge state\n\
+         forge workspace [scan]    show or rescan workspace intelligence\n\
+         forge doctor              verify repository and toolchain health\n\
+         forge graph               show the cached repository topology\n\
          forge skills              list skills (external Forge if present)\n\
          forge ext <args…>         run standalone Desktop/Forge binary\n\
          forge                     show this help\n\
@@ -72,6 +76,10 @@ impl LumenCommand for ForgeCmd {
                 println!("{}", self.help());
                 Ok(CommandOutput::ok())
             }
+            "init" | "bootstrap" => crate::forge_native::run_init(session),
+            "workspace" => crate::forge_native::run_workspace(session, &rest[1..]),
+            "doctor" => crate::forge_native::run_doctor(session),
+            "graph" => crate::forge_native::run_graph(session),
             "skills" => run_external(session, &["skills".into()]),
             "sessions" => run_external(session, &["sessions".into()]),
             "ext" | "external" | "cli" => {
@@ -179,14 +187,24 @@ fn resolve_forge() -> Option<PathBuf> {
         return Some(p);
     }
     if let Ok(exe) = env::current_exe() {
-        if let Some(lumen_root) = exe.parent().and_then(|p| p.parent()).and_then(|p| p.parent()) {
+        if let Some(lumen_root) = exe
+            .parent()
+            .and_then(|p| p.parent())
+            .and_then(|p| p.parent())
+        {
             for c in [
-                lumen_root
-                    .parent()
-                    .map(|d| d.join("Forge").join("target").join("release").join("forge.exe")),
-                lumen_root
-                    .parent()
-                    .map(|d| d.join("Forge").join("target").join("debug").join("forge.exe")),
+                lumen_root.parent().map(|d| {
+                    d.join("Forge")
+                        .join("target")
+                        .join("release")
+                        .join("forge.exe")
+                }),
+                lumen_root.parent().map(|d| {
+                    d.join("Forge")
+                        .join("target")
+                        .join("debug")
+                        .join("forge.exe")
+                }),
             ]
             .into_iter()
             .flatten()
@@ -209,11 +227,10 @@ fn resolve_forge() -> Option<PathBuf> {
                 }
             }
         }
-        let cargo_bin = home.join(".cargo").join("bin").join(if cfg!(windows) {
-            "forge.exe"
-        } else {
-            "forge"
-        });
+        let cargo_bin =
+            home.join(".cargo")
+                .join("bin")
+                .join(if cfg!(windows) { "forge.exe" } else { "forge" });
         if cargo_bin.is_file() {
             return Some(cargo_bin);
         }

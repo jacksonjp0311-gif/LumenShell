@@ -235,9 +235,7 @@ pub fn run_coding_session_opts(
                 GateMode::AllowAll
             }
             SessionConsent::Deny => {
-                print_card(&Card::Fail(
-                    "session cancelled — no tools will run".into(),
-                ));
+                print_card(&Card::Fail("session cancelled — no tools will run".into()));
                 session.skip_next_reflect = true;
                 return Ok(());
             }
@@ -270,14 +268,7 @@ pub fn run_coding_session_opts(
 
         let user = transcript.clone();
         let raw = mind_anim::with_helix(&mind, || {
-            providers::complete_opts(
-                provider,
-                &model,
-                &system,
-                &user,
-                &endpoint,
-                GenOpts::act(),
-            )
+            providers::complete_opts(provider, &model, &system, &user, &endpoint, GenOpts::act())
         })
         .map_err(LumenError::Other)?;
 
@@ -310,13 +301,9 @@ pub fn run_coding_session_opts(
                     match ask_tool(&op, &mut gate, opts.ask_reads)? {
                         ToolDecision::Allow => {}
                         ToolDecision::Deny => {
-                            print_card(&Card::Fail(format!(
-                                "denied · {}",
-                                op_preview(&op)
-                            )));
-                            round_report.push_str(&format!(
-                                "OP {op:?}\nRESULT:\nDENIED by human\n\n"
-                            ));
+                            print_card(&Card::Fail(format!("denied · {}", op_preview(&op))));
+                            round_report
+                                .push_str(&format!("OP {op:?}\nRESULT:\nDENIED by human\n\n"));
                             transcript.push_str(&format!(
                                 "\nTOOL DENIED by human: {}\nPropose a different approach or done.\n",
                                 op_preview(&op)
@@ -340,10 +327,7 @@ pub fn run_coding_session_opts(
                     round_report.push_str(&format!("OP {op:?}\nRESULT:\n{result}\n\n"));
                     // Refuse "done" if the task looks like a create/write but no write happened.
                     if terminal {
-                        if matches!(op, Op::Done { .. })
-                            && !wrote
-                            && task_implies_write(task)
-                        {
+                        if matches!(op, Op::Done { .. }) && !wrote && task_implies_write(task) {
                             print_card(&Card::Fix(
                                 "no write/patch tool ran yet — emit {\"op\":\"write\",...} then done"
                                     .into(),
@@ -372,9 +356,7 @@ pub fn run_coding_session_opts(
             }
         }
 
-        transcript.push_str(&format!(
-            "\nASSISTANT:\n{raw}\n\nRESULTS:\n{round_report}"
-        ));
+        transcript.push_str(&format!("\nASSISTANT:\n{raw}\n\nRESULTS:\n{round_report}"));
 
         if finished {
             println!();
@@ -428,9 +410,7 @@ fn ask_session_start(task: &str) -> LumenResult<SessionConsent> {
     println!(
         "  {} {}",
         LumenTheme::muted().paint("│"),
-        LumenTheme::muted().paint(
-            "may read files, then ask before each edit/run · snapshot first"
-        )
+        LumenTheme::muted().paint("may read files, then ask before each edit/run · snapshot first")
     );
     print!(
         "  {} ",
@@ -620,14 +600,34 @@ struct Event {
 
 #[derive(Debug, Clone)]
 enum Op {
-    Read { path: String },
-    List { path: String },
-    Search { pattern: String, path: String },
-    Write { path: String, content: String },
-    Patch { path: String, old: String, new: String },
-    Run { cmd: String },
-    Done { summary: String },
-    Fail { reason: String },
+    Read {
+        path: String,
+    },
+    List {
+        path: String,
+    },
+    Search {
+        pattern: String,
+        path: String,
+    },
+    Write {
+        path: String,
+        content: String,
+    },
+    Patch {
+        path: String,
+        old: String,
+        new: String,
+    },
+    Run {
+        cmd: String,
+    },
+    Done {
+        summary: String,
+    },
+    Fail {
+        reason: String,
+    },
 }
 
 #[derive(Debug)]
@@ -769,9 +769,7 @@ fn parse_stream(raw: &str) -> Vec<StreamItem> {
                     .or_else(|| v.get("command"))
                     .and_then(|x| x.as_str())
                 {
-                    out.push(StreamItem::Op(Op::Run {
-                        cmd: c.to_string(),
-                    }));
+                    out.push(StreamItem::Op(Op::Run { cmd: c.to_string() }));
                 }
             }
             "done" => {
@@ -993,7 +991,10 @@ fn apply_op(
         Op::Write { path, content } => {
             if content.len() > MAX_WRITE {
                 return Ok((
-                    Card::Fail(format!("write refused — too large ({} bytes)", content.len())),
+                    Card::Fail(format!(
+                        "write refused — too large ({} bytes)",
+                        content.len()
+                    )),
                     "REFUSED".into(),
                     false,
                 ));
@@ -1075,11 +1076,7 @@ fn apply_op(
                 false,
             ))
         }
-        Op::Done { summary } => Ok((
-            Card::Recap(summary.clone()),
-            summary.clone(),
-            true,
-        )),
+        Op::Done { summary } => Ok((Card::Recap(summary.clone()), summary.clone(), true)),
         Op::Fail { reason } => Ok((Card::Fail(reason.clone()), reason.clone(), true)),
     }
 }
@@ -1131,7 +1128,12 @@ fn resolve_path(session: &ShellSession, path: &str) -> LumenResult<PathBuf> {
     }
 }
 
-fn walk_search(dir: &std::path::Path, pattern: &str, hits: &mut Vec<String>, root: &std::path::Path) {
+fn walk_search(
+    dir: &std::path::Path,
+    pattern: &str,
+    hits: &mut Vec<String>,
+    root: &std::path::Path,
+) {
     if hits.len() >= 40 {
         return;
     }

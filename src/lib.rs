@@ -13,6 +13,7 @@ pub mod context;
 pub mod cortex_mem;
 pub mod error;
 pub mod forge_cmd;
+pub mod forge_native;
 pub mod forge_stream;
 pub mod governance;
 pub mod install;

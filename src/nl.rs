@@ -103,7 +103,10 @@ pub fn looks_like_question(input: &str) -> bool {
     // Trailing conversational tags
     if words.len() >= 2 {
         let last = words[words.len() - 1].to_lowercase();
-        if matches!(last.as_str(), "right?" | "right" | "yeah?" | "no?" | "ok?" | "okay?") {
+        if matches!(
+            last.as_str(),
+            "right?" | "right" | "yeah?" | "no?" | "ok?" | "okay?"
+        ) {
             return true;
         }
     }
@@ -268,8 +271,7 @@ pub fn looks_like_powershell(input: &str) -> bool {
         .to_lowercase();
     matches!(
         first.as_str(),
-        "if"
-            | "else"
+        "if" | "else"
             | "elseif"
             | "foreach"
             | "while"
@@ -326,8 +328,8 @@ fn has_english_glue(words: &[&str]) -> bool {
     const GLUE: &[&str] = &[
         "a", "an", "the", "to", "for", "of", "in", "on", "at", "is", "are", "was", "were", "be",
         "been", "with", "from", "this", "that", "it", "my", "your", "me", "you", "we", "and", "or",
-        "but", "if", "then", "so", "do", "did", "does", "can", "could", "would", "should", "please",
-        "how", "what", "why", "when", "where", "who",
+        "but", "if", "then", "so", "do", "did", "does", "can", "could", "would", "should",
+        "please", "how", "what", "why", "when", "where", "who",
     ];
     words
         .iter()

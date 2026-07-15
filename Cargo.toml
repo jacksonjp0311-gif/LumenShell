@@ -42,6 +42,8 @@ comfy-table = "7"
 uuid = { version = "1", features = ["v4"] }
 # Local/remote LLM HTTP (Ollama, OpenAI-compatible)
 ureq = { version = "2", features = ["json"] }
+# Hidden API-key prompt for cloud providers
+rpassword = "7"
 
 [dev-dependencies]
 tempfile = "3"
