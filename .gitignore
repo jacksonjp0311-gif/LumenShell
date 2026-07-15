@@ -1,5 +1,10 @@
-﻿target/
+# Rust build outputs
+target/
 **/target/
+target-codex/
+**/target-codex/
+
+# Node / general
 node_modules/
 **/node_modules/
 dist/
@@ -12,24 +17,21 @@ build/
 Thumbs.db
 .DS_Store
 
-# Lumen local runtime state
-.lumen/snapshots/
-.lumen/cache/
-.lumen/runtime/
+# Lumen local runtime (snapshots, flow, quests, forge state — machine-local)
+.lumen/
 
-# Rust build outputs
-target/
-target-codex/
-**/target/
-**/target-codex/
+# Secrets never
+**/provider_keys.json
+**/*secrets*/
+*.pem
+*.key
 
-# Common generated files
-node_modules/
-dist/
-build/
-*.log
-.env
-.env.*
-!.env.example
-Thumbs.db
-.DS_Store
+# Perci binary weights (200 MiB — GitHub limit; rebuild locally)
+**/*.pwgt
+perci/memory/*.mem
+perci/training/from-lumen/
+perci/training/weight-chunks/
+
+# Local recovery / one-off artifacts
+LUMEN-PRE-GROK-RECOVERY.patch
+*.pdb

@@ -14,7 +14,7 @@ Prefer `ctx`, `pulse`, `snapshot`, `mind` over re-exploring the tree.
 | **Tagline** | Light through the geometry |
 | **Mission** | Human + AI shell that interconnects systems under permission |
 | **Not** | Bash · PowerShell · a chat app |
-| **Version** | `Cargo.toml` |
+| **Version** | `0.9.2` (H4 selfmod) — see `Cargo.toml` |
 
 ---
 
@@ -88,10 +88,15 @@ LumenShell/
 ├── Cargo.toml
 ├── assets/                   ← icons
 ├── scripts/                  ← install.ps1, launch.cmd
+├── perci/                    ← in-tree Bitwork tool (weights · CLI · train)
+│   ├── models/*.pwgt         ← 200 MiB associative pack
+│   ├── src/                  ← classify · ask · reflex · exact tools
+│   └── training/             ← curriculum + from-lumen staging
 ├── src/
 │   ├── theme/                ← palette + perfect boxes (SOURCE OF TRUTH for color)
 │   ├── prompt/               ← brand prompt (fancy mode)
 │   ├── repl/                 ← basic Enter REPL (default) + optional fancy
+│   ├── perci_bridge.rs       ← discover · classify · hybrid first-hop
 │   ├── mind.rs · snapshot.rs · value.rs · living.rs
 │   ├── memory.rs · context.rs · recipe.rs · permissions.rs
 │   ├── protocol/ · agents.rs · jobs.rs · loops.rs · pipeline.rs
@@ -130,18 +135,33 @@ LumenShell/
 | Memory | `remember` `recall` `note` `ctx` · **`cortex`** (selective persistent) |
 | Evolve | `snapshot` `revert` `recipe` `loops` `setvar` |
 | Mind watch | `phi` · `api` (voice name follows provider/model) |
+| Perci tool | **`perci`** · `api hybrid` · classify first-hop (not a full mind) |
 | System | `perm` `sys` `net` `desktop` `procs` `http` `jobs` `agent` `serve` `stop` |
 | Agent  | **`forge <task>`** in-chat stream (thought·task·edit·worked·recap·tip) · `forge ext` for CLI |
+| Flow   | **`flow <goal>`** M3 — Scout→Smith→Critic→Archivist · `flow eval` |
+| Daily  | **`drive`** M4 board · `drive go` · prefer mind · self-evolve recipe |
+| Quest  | **`quest`** H3 research — hypothesis→cycle→measure→keep/revert · budgets |
+| H4     | **`constitution`** · **`selfmod`** propose/apply · auto-revert on fail |
 
 ### Mind-watch (observe only · aloe voice)
 
 - Default: **Ollama** `phi4-mini` → shell voice **PHI**
-- Other APIs rename the voice (xAI → **GROK**, Claude → **CLAUDE**, …)
+- Full minds: **GROK** (`api grok` / xAI) · **NEMO** (`api openrouter`) · **PHI** (`api ollama`)
 - Output is **cybernetic aloe green**, revealed **top→bottom** (not L→R)
 - Reflects after commands; **never executes**
-- Unknown / questions → mind replies
-- `phi on|off` · `phi always|errors` · `phi <question>` · `api ollama|openrouter|xai|off`
-- Requires `ollama serve` + `ollama pull phi4-mini` for local GPU
+- `phi on|off` · `phi always|errors` · `phi <question>` · `api grok|openrouter|ollama|hybrid|off`
+- **Durable keys:** `api key xai save` · `api key openrouter save` → `~/.lumenshell/secrets/` (not config/Cortex/git)
+- Preflight before chat when keys missing — no silent “API key not set” mid-thought
+- Hybrid **preserves** the selected full mind (never force-downgrades NEMO/GROK to Ollama)
+
+### Perci (local Bitwork tool · in-tree `perci/`)
+
+- **Not a full mind** — 200 MiB binary associative network (403k prototypes, 16 domains)
+- **Hybrid (recommended):** Perci classifies → answers greeting/identity/math/governance/… locally → escalates code/deep work to PHI/NEMO/GROK
+- Discovery: in-tree `LumenShell/perci` first · `PERCI_HOME` / `PERCI_WEIGHTS` override
+- `perci status` · `perci classify <q>` · `perci ask <q>` · `perci train` · `api hybrid`
+- Train loop: `phi good` → `perci train` → review JSONL → rebuild weights in `perci/` (never auto-mutate `.pwgt` from Lumen)
+- Offline rescue: if full mind fails, hybrid may fall back to Perci tool answer
 
 ### Cortex memory (from Desktop/Cortex concepts)
 
@@ -170,6 +190,13 @@ mind human|dual|mind → output envelope
 run.cmd
 run.cmd -c "pulse"
 cargo test
+
+REM Perci tool (in-tree)
+cd perci
+cargo build --release
+cd ..
+run.cmd -c "perci status"
+run.cmd -c "api hybrid"
 ```
 
 ---

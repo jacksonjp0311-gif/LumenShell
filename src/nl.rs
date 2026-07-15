@@ -57,8 +57,16 @@ pub fn looks_like_question(input: &str) -> bool {
     if matches!(first.as_str(), "hey" | "hi" | "hello" | "yo" | "sup") {
         return true;
     }
-    // "help me …" is chat; bare "help" is the command
+    // "help me …" is chat; bare "help" / "help <command>" stay shell.
     if first == "help" && words.len() >= 2 {
+        let second = words[1].to_lowercase();
+        if second == "me" || second == "with" || second == "please" {
+            return true;
+        }
+        // `help perci` / `help forge` are catalog lookups, not chat.
+        if is_known_command_head(&second) || second == "commands" {
+            return false;
+        }
         return true;
     }
     // Question starters with at least 2 words: "what is this"
@@ -472,6 +480,25 @@ pub fn is_known_command_head(first: &str) -> bool {
         "bridge",
         "serve",
         "stop",
+        "perci",
+        "bitwork",
+        "flow",
+        "conductor",
+        "lflow",
+        "drive",
+        "daily",
+        "morning",
+        "board",
+        "quest",
+        "research",
+        "lab",
+        "horizon",
+        "constitution",
+        "charter",
+        "law",
+        "selfmod",
+        "self-mod",
+        "h4",
     ];
     COMMANDS.contains(&first)
 }

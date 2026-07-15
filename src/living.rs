@@ -82,6 +82,7 @@ pub fn pulse(session: &mut ShellSession) -> LumenResult<Value> {
     let nexus_state = crate::forge_bridge::paths::discover_repository_root(&session.cwd)
         .ok()
         .map(|root| {
+            let _ = crate::procedural::ensure_seed_lesson(&root);
             let lessons = crate::procedural::load_index(&root)
                 .map(|i| i.lessons.len())
                 .unwrap_or(0);
@@ -116,6 +117,66 @@ pub fn pulse(session: &mut ShellSession) -> LumenResult<Value> {
         .into(),
         format!("{} loaded", session.plugins.plugins.len()),
     ]);
+
+    // Perci local Bitwork tool (in-tree)
+    for (sub, state, detail) in crate::perci_bridge::status_lines() {
+        rows.push(vec![sub, state, detail]);
+    }
+
+    // Lumen Flow conductor
+    {
+        let (sub, state, detail) = crate::flow::pulse_line(&session.cwd);
+        rows.push(vec![sub, state, detail]);
+    }
+    // H3 research quests
+    {
+        let (sub, state, detail) = crate::quest::pulse_line(&session.cwd);
+        rows.push(vec![sub, state, detail]);
+    }
+
+    // Mind + hybrid + key readiness (never print secrets)
+    {
+        use crate::providers::{self, ProviderKind};
+        let kind = session.watcher_provider;
+        let mind = providers::mind_display_name(kind, &session.watcher_model);
+        let ready = providers::provider_ready(kind);
+        let hybrid = session.config.perci_hybrid && kind != ProviderKind::Off && kind != ProviderKind::Perci;
+        let state = if kind == ProviderKind::Off {
+            "off"
+        } else if ready {
+            "live"
+        } else {
+            "setup"
+        };
+        let detail = format!(
+            "{} · {} · hybrid={} · {}",
+            mind,
+            kind.as_str(),
+            if hybrid { "on" } else { "off" },
+            if ready {
+                "ready".into()
+            } else {
+                providers::preflight_hint(kind)
+                    .chars()
+                    .take(48)
+                    .collect::<String>()
+            }
+        );
+        rows.push(vec!["mind".into(), state.into(), detail]);
+
+        let (or_st, or_d) = crate::keystore::status_for(crate::keystore::KeySlot::OpenRouter);
+        rows.push(vec![
+            "key:nemo".into(),
+            if or_st == "ready" { "ready" } else { "setup" }.into(),
+            or_d,
+        ]);
+        let (x_st, x_d) = crate::keystore::status_for(crate::keystore::KeySlot::Xai);
+        rows.push(vec![
+            "key:grok".into(),
+            if x_st == "ready" { "ready" } else { "setup" }.into(),
+            x_d,
+        ]);
+    }
 
     if session.permissions.store.is_allowed(Scope::System) {
         let host = env::var("COMPUTERNAME")
@@ -537,17 +598,25 @@ pub fn file_stat(path: &Path) -> LumenResult<Value> {
 
 pub fn print_evolve_help() {
     theme::print_box(
-        "Evolve systems with LumenShell",
+        "Evolve the Lumen platform",
         &[
-            "More than Bash/PS: structured data, memory, recipes, mesh.",
+            "Doctrine: Perci = tool · PHI/NEMO/GROK = full mind · human = evidence gate.",
+            "Never train cloud model weights from Lumen. Train only Perci .pwgt offline.",
             "",
-            "1. pulse / mesh / inventory   - see the living system",
-            "2. ctx snap                   - compress state (token saver)",
-            "3. remember key value         - durable knowledge",
-            "4. recipe save/run            - multi-step evolution",
-            "5. find / search / tree       - navigate the codebase",
-            "6. for/while/repeat           - the system can run",
-            "7. agent + protocol           - humans and AIs together",
+            "0. pulse                     - mesh health (mind, keys, perci, nexus)",
+            "1. api key xai save          - durable GROK key (never lost on restart)",
+            "2. api key openrouter save   - durable NEMO key",
+            "3. api grok  +  api hybrid   - GROK mind + Perci first-hop",
+            "4. drive                     - M4 daily board (prefer mind · next tip)",
+            "5. drive go <goal>           - preferred mind + M3 conductor",
+            "6. quest start / cycle       - H3 research · cycle --smith --dual",
+            "7. constitution              - H4 binding law for every mind",
+            "8. selfmod propose|apply     - gated self-mod · auto-revert on fail",
+            "9. drive go / flow eval / teach / snapshot",
+            "",
+            "Presets: api nemo | hybrid-nemo | grok | hybrid-grok | phi | hybrid-phi",
+            "Also:   api hybrid (keep mind) | perci | off | api key openrouter|xai save",
+            "Tool:   perci classify | perci ask | perci status",
             "",
             "discover  - full capability map",
             "caps      - what is gated vs open right now",

@@ -1,27 +1,37 @@
-//! AI provider registry — Ollama first; OpenRouter / xAI selectable later.
+//! AI provider registry — Ollama, Perci hybrid, OpenRouter (NEMO), xAI (GROK).
 
 use serde::{Deserialize, Serialize};
-use std::env;
 use std::sync::{OnceLock, RwLock};
 
+use crate::keystore::{self, KeySlot};
+
 static OPENROUTER_SESSION_KEY: OnceLock<RwLock<Option<String>>> = OnceLock::new();
+static XAI_SESSION_KEY: OnceLock<RwLock<Option<String>>> = OnceLock::new();
 
 fn openrouter_key_slot() -> &'static RwLock<Option<String>> {
     OPENROUTER_SESSION_KEY.get_or_init(|| RwLock::new(None))
 }
 
+fn xai_key_slot() -> &'static RwLock<Option<String>> {
+    XAI_SESSION_KEY.get_or_init(|| RwLock::new(None))
+}
+
 pub fn has_openrouter_key() -> bool {
-    env::var("OPENROUTER_API_KEY")
-        .map(|v| !v.trim().is_empty())
-        .unwrap_or(false)
-        || openrouter_key_slot()
-            .read()
-            .map(|v| v.as_ref().map(|k| !k.trim().is_empty()).unwrap_or(false))
-            .unwrap_or(false)
+    resolve_key(KeySlot::OpenRouter).is_some()
+}
+
+pub fn has_xai_key() -> bool {
+    resolve_key(KeySlot::Xai).is_some()
 }
 
 pub fn set_openrouter_session_key(key: String) {
     if let Ok(mut slot) = openrouter_key_slot().write() {
+        *slot = Some(key);
+    }
+}
+
+pub fn set_xai_session_key(key: String) {
+    if let Ok(mut slot) = xai_key_slot().write() {
         *slot = Some(key);
     }
 }
@@ -32,11 +42,96 @@ pub fn clear_openrouter_session_key() {
     }
 }
 
+pub fn clear_xai_session_key() {
+    if let Ok(mut slot) = xai_key_slot().write() {
+        *slot = None;
+    }
+}
+
+/// env → session RAM → durable keystore
+fn resolve_key(slot: KeySlot) -> Option<String> {
+    if let Some(k) = keystore::env_key(slot) {
+        return Some(k);
+    }
+    let session = match slot {
+        KeySlot::OpenRouter => openrouter_key_slot().read().ok().and_then(|v| v.clone()),
+        KeySlot::Xai => xai_key_slot().read().ok().and_then(|v| v.clone()),
+    };
+    if let Some(k) = session.filter(|s| !s.trim().is_empty()) {
+        return Some(k);
+    }
+    keystore::load_key(slot)
+}
+
 fn openrouter_key() -> Option<String> {
-    env::var("OPENROUTER_API_KEY")
-        .ok()
-        .filter(|v| !v.trim().is_empty())
-        .or_else(|| openrouter_key_slot().read().ok().and_then(|v| v.clone()))
+    resolve_key(KeySlot::OpenRouter)
+}
+
+fn xai_key() -> Option<String> {
+    resolve_key(KeySlot::Xai)
+}
+
+/// Preflight: is this provider ready to answer without a key/server failure?
+pub fn provider_ready(kind: ProviderKind) -> bool {
+    match kind {
+        ProviderKind::Off => false,
+        ProviderKind::Ollama => probe_ollama(),
+        ProviderKind::Perci => crate::perci_bridge::probe_ready(),
+        ProviderKind::OpenRouter => has_openrouter_key(),
+        ProviderKind::Xai => has_xai_key(),
+    }
+}
+
+/// Human-readable fix when a provider is not ready.
+pub fn preflight_hint(kind: ProviderKind) -> String {
+    match kind {
+        ProviderKind::Off => "mind is off — run: api ollama | api grok | api openrouter | api hybrid"
+            .into(),
+        ProviderKind::Ollama => {
+            "Ollama not reachable — start: ollama serve · ollama pull phi4-mini".into()
+        }
+        ProviderKind::Perci => {
+            "Perci not ready — cd perci; cargo build --release".into()
+        }
+        ProviderKind::OpenRouter => format!(
+            "NEMO/OpenRouter needs a key — run: api key openrouter save  (or set OPENROUTER_API_KEY). Store: {}",
+            keystore::store_path_display()
+        ),
+        ProviderKind::Xai => format!(
+            "GROK/xAI needs a key — run: api key xai save  (or set XAI_API_KEY). Store: {}",
+            keystore::store_path_display()
+        ),
+    }
+}
+
+/// Prefer a ready full mind for hybrid when current is Perci/Off or not ready.
+pub fn prefer_full_mind(current: ProviderKind) -> ProviderKind {
+    if matches!(
+        current,
+        ProviderKind::Ollama | ProviderKind::OpenRouter | ProviderKind::Xai
+    ) && provider_ready(current)
+    {
+        return current;
+    }
+    // Preserve current full-mind choice even if not ready (user intent) —
+    // only replace Perci/Off.
+    if matches!(
+        current,
+        ProviderKind::Ollama | ProviderKind::OpenRouter | ProviderKind::Xai
+    ) {
+        return current;
+    }
+    // Pick best available for hybrid bootstrap.
+    if has_xai_key() {
+        return ProviderKind::Xai;
+    }
+    if has_openrouter_key() {
+        return ProviderKind::OpenRouter;
+    }
+    if probe_ollama() {
+        return ProviderKind::Ollama;
+    }
+    ProviderKind::Ollama // still default local target
 }
 
 /// Named backend for the shell mind.
@@ -47,6 +142,8 @@ pub enum ProviderKind {
     Ollama,
     OpenRouter,
     Xai,
+    /// Local Perci associative weights (Desktop/perci · no cloud).
+    Perci,
     Off,
 }
 
@@ -54,8 +151,9 @@ impl ProviderKind {
     pub fn parse(s: &str) -> Option<Self> {
         match s.to_lowercase().as_str() {
             "ollama" | "local" | "phi" | "phi4" | "phi4-mini" => Some(Self::Ollama),
-            "openrouter" | "or" | "router" => Some(Self::OpenRouter),
+            "openrouter" | "or" | "router" | "nemo" | "nemotron" => Some(Self::OpenRouter),
             "xai" | "spacexai" | "grok" => Some(Self::Xai),
+            "perci" | "bitwork" | "pwgt" => Some(Self::Perci),
             "off" | "none" | "disable" => Some(Self::Off),
             _ => None,
         }
@@ -66,17 +164,163 @@ impl ProviderKind {
             Self::Ollama => "ollama",
             Self::OpenRouter => "openrouter",
             Self::Xai => "xai",
+            Self::Perci => "perci",
             Self::Off => "off",
         }
     }
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Ollama => "Ollama (local GPU)",
-            Self::OpenRouter => "OpenRouter (cloud)",
-            Self::Xai => "xAI / SpaceXAI (cloud)",
+            Self::Ollama => "Ollama · PHI (local)",
+            Self::OpenRouter => "OpenRouter · NEMO (cloud)",
+            Self::Xai => "xAI · GROK (cloud)",
+            Self::Perci => "Perci (Bitwork tool)",
             Self::Off => "Off",
         }
+    }
+}
+
+/// Named mind presets — keep options open; switch without losing keys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MindPreset {
+    pub id: &'static str,
+    pub voice: &'static str,
+    pub kind: ProviderKind,
+    pub model: &'static str,
+    /// When Some, force hybrid on/off. None = leave hybrid unchanged.
+    pub hybrid: Option<bool>,
+    pub blurb: &'static str,
+}
+
+/// All first-class presets (NEMO · GROK · PHI · hybrid combos · tool · off).
+pub fn mind_presets() -> &'static [MindPreset] {
+    &[
+        MindPreset {
+            id: "nemo",
+            voice: "NEMO",
+            kind: ProviderKind::OpenRouter,
+            model: "nvidia/nemotron-3-ultra-550b-a55b:free",
+            hybrid: Some(false),
+            blurb: "OpenRouter NEMO full mind",
+        },
+        MindPreset {
+            id: "hybrid-nemo",
+            voice: "NEMO",
+            kind: ProviderKind::OpenRouter,
+            model: "nvidia/nemotron-3-ultra-550b-a55b:free",
+            hybrid: Some(true),
+            blurb: "Perci hop + NEMO escalate (recommended cloud)",
+        },
+        MindPreset {
+            id: "grok",
+            voice: "GROK",
+            kind: ProviderKind::Xai,
+            model: "grok-4.5",
+            hybrid: Some(false),
+            blurb: "xAI GROK full mind",
+        },
+        MindPreset {
+            id: "hybrid-grok",
+            voice: "GROK",
+            kind: ProviderKind::Xai,
+            model: "grok-4.5",
+            hybrid: Some(true),
+            blurb: "Perci hop + GROK escalate",
+        },
+        MindPreset {
+            id: "phi",
+            voice: "PHI",
+            kind: ProviderKind::Ollama,
+            model: "phi4-mini",
+            hybrid: Some(false),
+            blurb: "Local Ollama PHI",
+        },
+        MindPreset {
+            id: "hybrid-phi",
+            voice: "PHI",
+            kind: ProviderKind::Ollama,
+            model: "phi4-mini",
+            hybrid: Some(true),
+            blurb: "Perci hop + local PHI",
+        },
+        MindPreset {
+            id: "hybrid",
+            voice: "—",
+            kind: ProviderKind::Off, // special: keep current full mind
+            model: "",
+            hybrid: Some(true),
+            blurb: "Enable Perci hop; keep current full mind",
+        },
+        MindPreset {
+            id: "perci",
+            voice: "PERCI",
+            kind: ProviderKind::Perci,
+            model: "perci-cognitive-v0.1",
+            hybrid: Some(false),
+            blurb: "Bitwork tool only (not full mind)",
+        },
+        MindPreset {
+            id: "off",
+            voice: "—",
+            kind: ProviderKind::Off,
+            model: "",
+            hybrid: None,
+            blurb: "Mind-watch off",
+        },
+    ]
+}
+
+pub fn find_preset(name: &str) -> Option<&'static MindPreset> {
+    let n = name.to_lowercase();
+    // Aliases that map to presets (options stay open)
+    let id = match n.as_str() {
+        "nemo" | "nemotron" => "nemo",
+        "hybrid-nemo" | "nemo-hybrid" | "hybrid_nemo" => "hybrid-nemo",
+        "grok" => "grok",
+        "hybrid-grok" | "grok-hybrid" | "hybrid_grok" => "hybrid-grok",
+        "phi" | "phi4" | "phi4-mini" => "phi",
+        "hybrid-phi" | "phi-hybrid" | "hybrid_phi" => "hybrid-phi",
+        "hybrid" | "mesh" => "hybrid",
+        "perci" | "bitwork" => "perci",
+        "off" | "none" => "off",
+        // Backend names also resolve to a default preset for that backend
+        "openrouter" | "or" | "router" => "nemo",
+        "xai" | "spacexai" => "grok",
+        "ollama" | "local" => "phi",
+        other => other,
+    };
+    mind_presets().iter().find(|p| p.id == id)
+}
+
+/// Which preset best matches the current session (for menu ▸ mark).
+pub fn active_preset_id(kind: ProviderKind, model: &str, hybrid: bool) -> Option<&'static str> {
+    let m = model.to_lowercase();
+    match kind {
+        ProviderKind::OpenRouter => {
+            if hybrid {
+                Some("hybrid-nemo")
+            } else {
+                Some("nemo")
+            }
+        }
+        ProviderKind::Xai => {
+            if hybrid {
+                Some("hybrid-grok")
+            } else {
+                Some("grok")
+            }
+        }
+        ProviderKind::Ollama => {
+            if hybrid {
+                Some("hybrid-phi")
+            } else if m.contains("phi") || m.is_empty() {
+                Some("phi")
+            } else {
+                Some("phi")
+            }
+        }
+        ProviderKind::Perci => Some("perci"),
+        ProviderKind::Off => Some("off"),
     }
 }
 
@@ -94,13 +338,43 @@ pub struct ProviderChoice {
 pub fn catalog() -> Vec<ProviderChoice> {
     let ollama_up = probe_ollama();
     let or_key = has_openrouter_key();
-    let xai_key = env::var("XAI_API_KEY").is_ok();
+    let xai_ready = has_xai_key();
+    let perci_up = crate::perci_bridge::probe_ready();
+
+    let or_note = if keystore::has_env_key(KeySlot::OpenRouter) {
+        "env · ready"
+    } else if keystore::has_stored_key(KeySlot::OpenRouter) {
+        "keystore · durable"
+    } else {
+        "api key openrouter save"
+    };
+    let xai_note = if keystore::has_env_key(KeySlot::Xai) {
+        "env · ready"
+    } else if keystore::has_stored_key(KeySlot::Xai) {
+        "keystore · durable"
+    } else {
+        "api key xai save"
+    };
 
     vec![
         ProviderChoice {
+            kind: ProviderKind::OpenRouter,
+            id: "nemo",
+            model_hint: "nemotron-3-ultra · NEMO",
+            ready: or_key,
+            note: or_note,
+        },
+        ProviderChoice {
+            kind: ProviderKind::Xai,
+            id: "grok",
+            model_hint: "grok-4.5 · GROK",
+            ready: xai_ready,
+            note: xai_note,
+        },
+        ProviderChoice {
             kind: ProviderKind::Ollama,
-            id: "ollama",
-            model_hint: "phi4-mini",
+            id: "phi",
+            model_hint: "phi4-mini · PHI local",
             ready: ollama_up,
             note: if ollama_up {
                 "local · ready"
@@ -109,25 +383,14 @@ pub fn catalog() -> Vec<ProviderChoice> {
             },
         },
         ProviderChoice {
-            kind: ProviderKind::OpenRouter,
-            id: "openrouter",
-            model_hint: "top models via openrouter.ai",
-            ready: or_key,
-            note: if or_key {
-                "OPENROUTER_API_KEY set"
+            kind: ProviderKind::Perci,
+            id: "perci",
+            model_hint: "Bitwork tool (not full mind)",
+            ready: perci_up,
+            note: if perci_up {
+                "in-tree · 200 MiB"
             } else {
-                "set OPENROUTER_API_KEY"
-            },
-        },
-        ProviderChoice {
-            kind: ProviderKind::Xai,
-            id: "xai",
-            model_hint: "grok-4.5",
-            ready: xai_key,
-            note: if xai_key {
-                "XAI_API_KEY set"
-            } else {
-                "set XAI_API_KEY"
+                "cd perci; cargo build --release"
             },
         },
         ProviderChoice {
@@ -153,6 +416,7 @@ pub fn default_model(kind: ProviderKind) -> &'static str {
         ProviderKind::Ollama => "phi4-mini",
         ProviderKind::OpenRouter => "nvidia/nemotron-3-ultra-550b-a55b:free",
         ProviderKind::Xai => "grok-4.5",
+        ProviderKind::Perci => "perci-cognitive-v0.1",
         ProviderKind::Off => "",
     }
 }
@@ -189,6 +453,7 @@ pub fn mind_display_name(kind: ProviderKind, model: &str) -> String {
             }
         }
         ProviderKind::Xai => "GROK".into(),
+        ProviderKind::Perci => "PERCI".into(),
     }
 }
 
@@ -238,9 +503,23 @@ pub fn complete_opts(
     endpoint: &str,
     opts: GenOpts,
 ) -> Result<String, String> {
+    // Preflight — never claim a cloud mind answered without a key.
+    if !provider_ready(kind) && !matches!(kind, ProviderKind::Perci | ProviderKind::Off) {
+        // Ollama/OpenRouter/Xai may still attempt if we only failed probe race;
+        // cloud providers hard-require keys.
+        if matches!(kind, ProviderKind::OpenRouter | ProviderKind::Xai) {
+            return Err(preflight_hint(kind));
+        }
+    }
     match kind {
         ProviderKind::Off => Err("mind watch is off".into()),
         ProviderKind::Ollama => complete_ollama(endpoint, model, system, user, opts),
+        ProviderKind::Perci => {
+            // Perci is associative + tools, not a chat LLM. System prompt is
+            // its own personality file; we pass the user turn only.
+            let _ = (model, system, endpoint, opts);
+            crate::perci_bridge::ask(user)
+        }
         ProviderKind::OpenRouter => complete_openai_compat(
             "https://openrouter.ai/api/v1/chat/completions",
             openrouter_key(),
@@ -252,7 +531,7 @@ pub fn complete_opts(
         ),
         ProviderKind::Xai => complete_openai_compat(
             "https://api.x.ai/v1/chat/completions",
-            env::var("XAI_API_KEY").ok(),
+            xai_key(),
             model,
             system,
             user,
@@ -315,7 +594,15 @@ fn complete_openai_compat(
     app: &str,
     opts: GenOpts,
 ) -> Result<String, String> {
-    let key = key.ok_or_else(|| "API key not set for this provider".to_string())?;
+    let key = key.ok_or_else(|| {
+        if url.contains("openrouter") {
+            preflight_hint(ProviderKind::OpenRouter)
+        } else if url.contains("x.ai") {
+            preflight_hint(ProviderKind::Xai)
+        } else {
+            "API key not set for this provider — api key <openrouter|xai> save".into()
+        }
+    })?;
     let is_agent_request = opts.max_tokens >= 4096;
     let first_effort = if is_agent_request { "low" } else { "minimal" };
 

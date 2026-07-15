@@ -60,6 +60,43 @@ impl RecipeBook {
                 serde_json::to_string_pretty(&r).map_err(|e| LumenError::Other(e.to_string()))?;
             fs::write(evolve, raw)?;
         }
+        // M4 daily self-evolve loop (no secrets; skip forge for safety)
+        let m4 = d.join("self-evolve-m4.json");
+        if !m4.exists() {
+            let r = Recipe {
+                name: "self-evolve-m4".into(),
+                description: "M4 daily driver: board → eval → scout flow → metrics".into(),
+                steps: vec![
+                    "drive".into(),
+                    "flow eval".into(),
+                    "flow --skip-forge --no-verify evolve LumenShell mesh safely".into(),
+                    "flow metrics".into(),
+                    "align".into(),
+                    "pulse".into(),
+                ],
+                tags: vec!["m4".into(), "evolve".into(), "daily".into(), "flow".into()],
+            };
+            let raw =
+                serde_json::to_string_pretty(&r).map_err(|e| LumenError::Other(e.to_string()))?;
+            fs::write(m4, raw)?;
+        }
+        let h3 = d.join("quest-cycle-h3.json");
+        if !h3.exists() {
+            let r = Recipe {
+                name: "quest-cycle-h3".into(),
+                description: "H3: ensure quest exists then one experiment cycle + measure".into(),
+                steps: vec![
+                    "quest status".into(),
+                    "quest cycle".into(),
+                    "quest measure".into(),
+                    "pulse".into(),
+                ],
+                tags: vec!["h3".into(), "quest".into(), "research".into()],
+            };
+            let raw =
+                serde_json::to_string_pretty(&r).map_err(|e| LumenError::Other(e.to_string()))?;
+            fs::write(h3, raw)?;
+        }
         Ok(d)
     }
 

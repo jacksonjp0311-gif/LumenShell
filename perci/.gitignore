@@ -1,0 +1,7 @@
+/target
+memory/*.mem
+training/weight-chunks/
+*.gguf
+*.safetensors
+__pycache__/
+*.pyc

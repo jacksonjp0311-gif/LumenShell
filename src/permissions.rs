@@ -512,7 +512,9 @@ pub fn scopes_for_command(name: &str) -> Vec<Scope> {
         }
         "cd" | "ls" | "dir" | "which" => vec![Scope::Filesystem],
         "exec" | "jobs" | "job" | "serve" | "stop" | "forge" | "rna" | "align" | "nexus"
-        | "aware" => vec![Scope::Process],
+        | "aware" | "flow" | "conductor" | "lflow" | "drive" | "daily" | "morning" | "board"
+        | "quest" | "research" | "lab" | "horizon" | "constitution" | "charter" | "law"
+        | "selfmod" | "self-mod" | "h4" => vec![Scope::Process],
         "env" => vec![Scope::System],
         "install" | "setup" | "desktop-icon" => vec![Scope::Desktop],
         "audit" => vec![],
@@ -533,7 +535,7 @@ pub fn scopes_for_command(name: &str) -> Vec<Scope> {
         | "playbook" | "pin" | "jump" | "z" | "go" | "todo" | "project" | "proj" | "last"
         | "table" | "get" | "where" | "filter" | "count" | "wc" | "json" | "time" | "mind"
         | "phi" | "watcher" | "api" | "provider" | "cortex" | "hippo" | "hippocampus"
-        | "providers" | "models" | "caps-tools" => vec![],
+        | "providers" | "models" | "caps-tools" | "perci" | "bitwork" => vec![],
         "find" | "tree" | "search" | "grep" | "rg" | "cat" | "read" | "type" | "write"
         | "mkdir" | "rm" | "del" | "cp" | "copy" | "mv" | "move" | "touch" | "stat" | "head"
         | "snapshot" | "snap" | "checkpoint" | "revert" | "rollback" | "restore" => {

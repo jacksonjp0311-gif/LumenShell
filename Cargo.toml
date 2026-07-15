@@ -1,6 +1,6 @@
 [package]
 name = "lumenshell"
-version = "0.8.7"
+version = "0.9.2"
 edition = "2021"
 authors = ["LumenShell Contributors"]
 description = "LumenShell — Light through the geometry. An AI-human shell to interconnect systems."

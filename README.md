@@ -39,6 +39,58 @@ It is a **collaboration layer**: governed access to desktop, network, and host; 
 
 ---
 
+## Breakthrough: Perci in the mesh
+
+Lumen now ships an **in-tree local cognitive tool** — [**Perci**](perci/) — a real **200 MiB Bitwork weight pack** (not a transformer). This is a discovery milestone for the product:
+
+| Insight | What it unlocks |
+|---------|-----------------|
+| **Tool ≠ mind** | Perci routes and answers *simple* domains; PHI/NEMO/GROK stay the full minds for code and deep work |
+| **Hybrid first-hop** | `api hybrid` — Perci classifies every chat turn, answers locally when safe, escalates when not |
+| **Offline resilience** | No API key? Perci still greets, explains identity, scaffolds governance/systems language |
+| **Trainable reflex** | Human `phi good` receipts → `perci train` → rebuild weights offline (governed, reviewable) |
+| **One repo** | `LumenShell/perci/` is the canonical home (weights, CLI, training) — no separate Desktop clone required |
+
+```text
+                    ┌──────────── full mind (PHI / NEMO / GROK) ────────────┐
+                    │  code · failures · long tasks · forge / act              │
+                    └───────────────────────▲────────────────────────────────┘
+                                            │ escalate
+  human ──► Lumen ──► Perci classify ───────┤
+                      (Bitwork tool)        │ local-ok
+                                            ▼
+                                    greeting · identity · math*
+                                    governance · systems · planning …
+```
+
+\*Exact math/geometry use Perci's deterministic solvers when routing hits those paths.
+
+### Try it
+
+```text
+pulse                 # shows perci · live · in-tree · 200 MiB
+perci status
+perci classify who are you
+perci ask who are you
+api hybrid            # recommended — Perci hop + full mind
+phi who are you       # may answer via ◈ PERCI · tool when local-ok
+perci train           # stage approved learning receipts for rebuild
+```
+
+Build the Perci binary once (weights are already under `perci/models/`):
+
+```powershell
+cd perci
+cargo build --release
+cd ..
+```
+
+Overrides: `PERCI_HOME` · `PERCI_BIN` · `PERCI_WEIGHTS` · `PERCI_MEMORY`
+
+Honest boundary: Perci **does not** replace a coding agent. Treat it as a **fast local sensor and scaffold**, then let Forge / PHI do surgical work.
+
+---
+
 ## Install (for others)
 
 One script. Builds Lumen, puts `lumen` on your PATH, and adds a desktop launcher.
@@ -150,6 +202,51 @@ revert before-refactor    # reverse the code
 recipe run pulse-check
 ```
 
+### Lumen Flow + M4 daily driver
+```text
+drive                           # morning board (mind · keys · next)
+drive prefer auto               # or hybrid-nemo / hybrid-grok / hybrid-phi
+drive go <goal>                 # preferred mind + conductor
+flow eval                       # measure conductor health
+flow <goal>                     # Scout → Smith → Critic → Archivist
+recipe run self-evolve-m4       # safe evolve loop
+flow metrics | roles | teach | close
+```
+
+| Role | Writes? | Job |
+|------|---------|-----|
+| **Scout** | never | Perci classify + bridge pack |
+| **Smith** | forge | Full-mind mutation under gates |
+| **Critic** | never | cargo/git/snapshot evidence |
+| **Archivist** | cortex/lessons | Distill after critic |
+
+**M4 = prefer this surface over external agents** for evolving Lumen.  
+Receipts: `.lumen/flow/missions/` · metrics: `.lumen/flow/metrics.json` · see `directives/M4_DAILY_DRIVER.md`
+
+### H3 Quests (multi-day research)
+```text
+quest start <goal> --success cargo_check --days 3
+quest hypothesis "X will keep cargo check green"
+quest cycle                 # snap → scout/flow → measure → critic
+quest measure
+quest keep | quest revert   # decide on last experiment
+quest curriculum
+quest status | close
+```
+
+Long-horizon lab loops under budgets — not AGI. See `directives/H3_QUESTS.md`.
+
+### H4 Self-mod (governed)
+```text
+constitution                     # binding law for every mind
+selfmod propose <change>         # snap + dual critic (no forge)
+selfmod apply <change>           # forge under gates · cargo check · auto-revert
+selfmod apply --yolo <change>    # auto tools; still reverts on fail
+quest cycle --smith --dual       # research experiment with forge
+```
+
+See `directives/H4_SELFMOD.md`.
+
 ### Automate without losing control
 ```text
 repeat 3 { echo tick }
@@ -161,23 +258,57 @@ action: ls
 governance: dry_run=true
 ```
 
-### Mind-watch (PHI by default · local phi4-mini)
+### Mind-watch (PHI by default · hybrid with Perci)
 
-A luminous observer on your GPU via **Ollama**. It **sees** and **replies** — it never executes.  
+A luminous observer. It **sees** and **replies** — it never executes.  
 Shell prompt face: `◈ ✦ Lumen · PHI ▸` (voice name follows `api`).
 
+With **`api hybrid`** (recommended), **Perci** classifies the turn first:
+
+- **Local-ok domains** → `◈ PERCI · tool` (offline Bitwork answer)
+- **Code / deep / failure** → full mind (**GROK**, NEMO, PHI, …)
+- **Full mind offline** → Perci tool fallback when possible
+
 ```text
-phi                 # status
-phi on / phi off
-phi smart           # default — questions / unknown / errors only (snappy)
-phi always          # reflect after every command (slower)
-phi vivid / instant # cascade animation on/off
-phi how do I snapshot?
-api                 # ollama · openrouter · xai · off
-cortex              # selective memory (no errors / no code dumps)
+api                 # mind presets (NEMO · GROK · PHI · hybrid combos)
+api nemo            # NEMO full mind (OpenRouter)
+api hybrid-nemo     # Perci hop + NEMO escalate  (recommended cloud)
+api grok            # GROK full mind (xAI)
+api hybrid-grok     # Perci hop + GROK escalate
+api phi             # local PHI
+api hybrid-phi      # Perci hop + PHI
+api hybrid          # enable Perci hop; keep current full mind
+api key openrouter save   # durable NEMO key
+api key xai save          # durable GROK key
+perci status
+cortex
+evolve
 ```
 
-Requires: `ollama serve` and model `phi4-mini`.
+Presets keep options open — switch anytime; keys stay in the keystore.
+
+**Keys never land in** `config.json`, Cortex, history, receipts, or git.  
+Precedence: process env → session RAM → durable keystore.
+
+Full mind requires: `ollama serve` + `phi4-mini`, **or** OpenRouter/xAI keys via env or `api key … save`.  
+Hybrid still benefits from Perci when the cloud mind is down — and **preflights** clearly instead of failing mid-chat.
+
+### Perci train loop (governed)
+
+```text
+phi good              # approve last mind/tool reply → learning receipt
+phi correct <text>    # preferred answer receipt
+perci train           # export approved JSONL → perci/training/from-lumen/
+```
+
+Then rebuild weights **only after human review**:
+
+```powershell
+cd perci
+python .\scripts\build_weights.py --output .\models\perci-cognitive-v0.1.pwgt
+python .\scripts\verify_weights.py
+cargo build --release
+```
 
 #### Bounded autonomy and learning
 
@@ -242,13 +373,16 @@ Full brand lock for contributors: **[AGENTS.md](AGENTS.md)**.
        ▼
   ✦ Lumen ▸  ── basic Enter REPL (default) · optional fancy editor
        │
-       ├─ permissions  (filesystem · desktop · network · process · system)
+       ├─ permissions  (filesystem · desktop · network · process · system · agent)
        ├─ commands     (builtins + plugins + external)
-       ├─ living       (pulse · find · tree · inventory)
-       ├─ memory/ctx   (remember · context packs)
+       ├─ living       (pulse · find · tree · inventory · mesh)
+       ├─ memory/ctx   (remember · cortex · context packs)
+       ├─ perci/       (in-tree Bitwork tool · classify · hybrid hop)
+       ├─ nexus        (shared alignment for every AI surface)
        ├─ snapshot     (checkpoint · revert)
        ├─ recipes/loops
-       └─ mind         (optional compressed AI envelope)
+       ├─ forge / act  (governed coding agents)
+       └─ mind         (PHI/NEMO/GROK · optional compressed AI envelope)
 ```
 
 Built in **Rust** for safety and speed. Windows-first; Linux-ready.
@@ -267,7 +401,8 @@ Built in **Rust** for safety and speed. Windows-first; Linux-ready.
 <details>
 <summary><strong>Living & interconnect</strong></summary>
 
-`pulse` `map` `mesh` `inventory` `discover` `caps` `evolve` `perm` `agent` `jobs` `plugins`
+`pulse` `map` `mesh` `inventory` `discover` `caps` `evolve` `perm` `agent` `jobs` `plugins`  
+`perci` `api hybrid` · in-tree Bitwork tool
 
 </details>
 
@@ -323,8 +458,9 @@ First launch: **Enter** grants all essentials so you can move.
 
 | Location | Holds |
 |----------|--------|
-| `~/.lumenshell/` | config, permissions, memory, **cortex/**, recipes, audit, icons |
-| `.lumen/` (workspace) | context packs, **snapshots** (gitignored) |
+| `~/.lumenshell/` | config, permissions, memory, **cortex/**, **perci/** memory, recipes, audit, icons |
+| `.lumen/` (workspace) | context packs, **snapshots** (gitignored), forge/bridge/rna |
+| `perci/` (repo root) | Bitwork weights, Perci CLI source, training curriculum |
 
 ---
 
@@ -344,10 +480,18 @@ Read **[AGENTS.md](AGENTS.md)** first:
 Prefer **[Install (for others)](#install-for-others)** above. Manual:
 
 ```bat
-REM Windows
+REM Windows — Lumen shell
 cargo build --release
 cargo test
+
+REM Perci tool (hybrid / offline path)
+cd perci
+cargo build --release
+cd ..
+
 run.cmd
+run.cmd -c "pulse"
+run.cmd -c "perci status"
 ```
 
 ```bash
@@ -460,3 +604,8 @@ MIT — evolve freely.
   <em>Not more shell. More light.</em><br/>
   <code>✦ Lumen ▸</code>
 </p>
+
+## Repository
+
+[github.com/jacksonjp0311-gif/LumenShell](https://github.com/jacksonjp0311-gif/LumenShell)
+

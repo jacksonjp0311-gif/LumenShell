@@ -1,0 +1,47 @@
+LUMEN -> NEMO FIRST RUN
+
+1. Launch the newly built Lumen.
+
+2. At the Lumen prompt, type:
+
+api openrouter
+
+Lumen will securely prompt for the OpenRouter key. The key is hidden and held
+only in memory for the current process.
+
+3. Confirm:
+
+api
+phi
+perm
+
+Expected active identity:
+NEMO
+
+Expected model:
+nvidia/nemotron-3-ultra-550b-a55b:free
+
+4. Full governed agent permissions:
+
+perm grant agent
+perm grant filesystem
+perm grant process
+perm grant network
+perm grant desktop
+perm grant system
+
+5. Enable continuous observation:
+
+phi on
+phi always
+phi vivid
+
+6. Start bounded recursive self-improvement:
+
+phi recurse Read directives/NEMO_SELF_IMPROVEMENT.md and execute its preferred first mission. Improve Lumen itself, validate every cycle, and stop after the governed ceiling.
+
+IMPORTANT:
+- `phi recurse` is limited to three evolution cycles.
+- Each underlying act cycle is limited to eight tool rounds.
+- Every mutation path keeps the existing snapshot and receipt system.
+- Review `git diff`, `cargo test`, and `audit` before approving learning.

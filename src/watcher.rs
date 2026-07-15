@@ -390,14 +390,34 @@ pub fn reflect(session: &mut ShellSession, line: &str, exit: i32, trigger: Watch
         if force_awake {
             eprintln!(
                 "  {}",
-                LumenTheme::warn_style()
-                    .paint("mind provider is off — run:  phi on   or   api ollama")
+                LumenTheme::warn_style().paint(
+                    "mind provider is off — run:  api grok  ·  api hybrid  ·  api ollama"
+                )
             );
         }
         return;
     }
     if !session.watcher_enabled && !force_awake {
         return;
+    }
+
+    // Preflight cloud minds before building large prompts (skip Perci-only hybrid local path later).
+    let needs_full_mind_preflight = matches!(
+        session.watcher_provider,
+        ProviderKind::OpenRouter | ProviderKind::Xai | ProviderKind::Ollama
+    ) && !(session.config.perci_hybrid && crate::perci_bridge::probe_ready());
+    if force_awake
+        && needs_full_mind_preflight
+        && !providers::provider_ready(session.watcher_provider)
+    {
+        eprintln!(
+            "  {}",
+            LumenTheme::warn_style().paint(providers::preflight_hint(session.watcher_provider))
+        );
+        // Still try hybrid local / perci fallback below if hybrid is on.
+        if !session.config.perci_hybrid || !crate::perci_bridge::probe_ready() {
+            return;
+        }
     }
 
     match trigger {
@@ -434,9 +454,98 @@ pub fn reflect(session: &mut ShellSession, line: &str, exit: i32, trigger: Watch
     let endpoint = session.watcher_endpoint.clone();
     let cascade = session.config.mind_cascade;
 
+    // ── Phase 3 hybrid: Perci tool first-hop when full mind is selected ──
+    // Perci alone (`api perci`) skips hybrid and answers only via Perci.
+    let hybrid_on = session.config.perci_hybrid
+        && provider != ProviderKind::Perci
+        && provider != ProviderKind::Off
+        && crate::perci_bridge::probe_ready();
+    let force_deep = matches!(
+        trigger,
+        WatchTrigger::Failure | WatchTrigger::Unknown
+    ) || looks_force_deep_line(line);
+
+    if hybrid_on && matches!(
+        trigger,
+        WatchTrigger::Chat | WatchTrigger::Manual | WatchTrigger::UnmappedNl | WatchTrigger::AfterCommand
+    ) {
+        // Classify against the human line (not the whole evidence prompt).
+        let route_text = line.trim();
+        if !route_text.is_empty() {
+            match crate::perci_bridge::hybrid_decide(route_text, force_deep) {
+                crate::perci_bridge::HybridDecision::Local { classify, answer } => {
+                    let cleaned = clean_mind_text(&answer);
+                    if !cleaned.is_empty() {
+                        let ms_tag = format!(
+                            "perci·{} s={}",
+                            classify.label, classify.score
+                        );
+                        print_hybrid_local(&cleaned, cascade, &ms_tag);
+                        session.last_mind_exchange = Some((line.to_string(), cleaned));
+                        return;
+                    }
+                }
+                crate::perci_bridge::HybridDecision::Escalate { classify, reason } => {
+                    // Soft breadcrumb; full mind continues below.
+                    if let Some(c) = &classify {
+                        eprintln!(
+                            "  {}",
+                            LumenTheme::muted().paint(format!(
+                                "perci → {} ({} s={}) · escalate: {reason}",
+                                c.label, "route", c.score
+                            ))
+                        );
+                    } else {
+                        eprintln!(
+                            "  {}",
+                            LumenTheme::muted()
+                                .paint(format!("perci → escalate: {reason}"))
+                        );
+                    }
+                    // Inject domain hint into system for the full mind.
+                    let system = if let Some(c) = classify {
+                        format!("{system}\n\n{}", crate::perci_bridge::domain_hint(&c))
+                    } else {
+                        system
+                    };
+                    return complete_full_mind(
+                        session, line, &mind, &system, &user, provider, &model, &endpoint, cascade,
+                        trigger,
+                    );
+                }
+            }
+        }
+    }
+
+    complete_full_mind(
+        session, line, &mind, &system, &user, provider, &model, &endpoint, cascade, trigger,
+    );
+}
+
+fn looks_force_deep_line(line: &str) -> bool {
+    let t = line.to_lowercase();
+    t.contains("error")
+        || t.contains("failed")
+        || t.contains("panic")
+        || t.contains("cargo check")
+        || t.contains("compile")
+}
+
+fn complete_full_mind(
+    session: &mut ShellSession,
+    line: &str,
+    mind: &str,
+    system: &str,
+    user: &str,
+    provider: ProviderKind,
+    model: &str,
+    endpoint: &str,
+    cascade: bool,
+    trigger: WatchTrigger,
+) {
     let t0 = Instant::now();
-    let result = with_thinking_buffer(&mind, || {
-        providers::complete(provider, &model, &system, &user, &endpoint)
+    let result = with_thinking_buffer(mind, || {
+        providers::complete(provider, model, system, user, endpoint)
     });
     let ms = t0.elapsed().as_millis();
 
@@ -450,12 +559,29 @@ pub fn reflect(session: &mut ShellSession, line: &str, exit: i32, trigger: Watch
                 );
                 return;
             }
-            print_mind_block(&mind, &cleaned, trigger, cascade, ms);
-            session.last_mind_exchange = Some((line.to_string(), cleaned.clone()));
+            print_mind_block(mind, &cleaned, trigger, cascade, ms);
+            session.last_mind_exchange = Some((line.to_string(), cleaned));
             // Model output never validates itself. `phi good`, `phi correct`,
             // or `phi learn` is the human evidence gate for durable learning.
         }
         Err(e) => {
+            // Offline rescue: if full mind fails and Perci is ready, try tool path.
+            if crate::perci_bridge::probe_ready() && (trigger.is_chat() || matches!(trigger, WatchTrigger::Manual | WatchTrigger::Unknown)) {
+                if let Ok(fallback) = crate::perci_bridge::ask(line) {
+                    let cleaned = clean_mind_text(&fallback);
+                    if !cleaned.is_empty() && !cleaned.starts_with("Commands:") {
+                        eprintln!(
+                            "  {}",
+                            LumenTheme::warn_style().paint(format!(
+                                "{mind} offline · perci tool fallback"
+                            ))
+                        );
+                        print_hybrid_local(&cleaned, cascade, "fallback");
+                        session.last_mind_exchange = Some((line.to_string(), cleaned));
+                        return;
+                    }
+                }
+            }
             eprintln!(
                 "  {} {}",
                 LumenTheme::warn_style().paint(format!("{}:", mind.to_lowercase())),
@@ -465,11 +591,39 @@ pub fn reflect(session: &mut ShellSession, line: &str, exit: i32, trigger: Watch
                 eprintln!(
                     "  {}",
                     LumenTheme::muted()
-                        .paint("Is Ollama running?  ollama serve  ·  ollama pull phi4-mini")
+                        .paint("Is Ollama running?  ollama serve  ·  ollama pull phi4-mini  ·  or: api hybrid / perci")
                 );
             }
         }
     }
+}
+
+fn print_hybrid_local(text: &str, cascade: bool, route_tag: &str) {
+    println!();
+    println!(
+        "  {} {}  {}",
+        LumenTheme::aloe_bold().paint("◈ PERCI"),
+        LumenTheme::muted().paint("· tool"),
+        LumenTheme::muted().paint(route_tag)
+    );
+    let lines: Vec<&str> = text
+        .lines()
+        .map(|l| l.trim_end())
+        .filter(|l| !l.is_empty())
+        .collect();
+    if cascade && lines.len() > 1 {
+        for (i, line) in lines.iter().enumerate() {
+            println!("  {} {}", LumenTheme::aloe_style().paint("│"), line);
+            if i + 1 < lines.len() {
+                std::thread::sleep(std::time::Duration::from_millis(12));
+            }
+        }
+    } else {
+        for line in lines {
+            println!("  {} {}", LumenTheme::aloe_style().paint("│"), line);
+        }
+    }
+    println!();
 }
 
 fn print_mind_block(mind: &str, text: &str, trigger: WatchTrigger, cascade: bool, ms: u128) {

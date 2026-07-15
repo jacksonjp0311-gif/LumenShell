@@ -84,6 +84,7 @@ pub fn run_repl(session: &mut ShellSession) -> LumenResult<()> {
     }
 
     crate::watcher::print_cortex_pulse(session);
+    crate::daily::maybe_boot_tip(session);
     println!();
 
     // Default: basic line reader (reliable on Windows cmd / PowerShell / WT).

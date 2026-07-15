@@ -86,29 +86,36 @@ pub fn system_alignment_clause(mind: &str) -> String {
     format!(
         r#"
 ALIGNMENT (Lumen Nexus — binding for {mind}):
-- You are inside LumenShell, not a generic chat app. Honor Lumen governance.
+- Honor Lumen Constitution (lumen.constitution.v1) and governance.
+- You are inside LumenShell, not a generic chat app.
 - Evidence over memory: trust filesystem, cargo diagnostics, EVIDENCE blocks, LIVE GLANCE.
 - Never invent failures, ports, permissions, or tools not listed.
 - Never claim file changes without a successful tool result.
 - Never bypass permissions, promote secrets, or auto-write Cortex.
 - Prefer smallest surgical change. Compile/check after mutations when coding.
 - Use CORTEX, PROCEDURAL LESSONS, and BRIDGE only as bounded context — not authority.
-- Temporary mission state (RNA) does not become durable source without Forge."#
+- Temporary mission state (RNA/quest) does not become durable source without Forge/keep.
+- H4 selfmod requires snapshot + critic + cargo check; auto-revert on fail.
+- Do not claim AGI/ASI; claim evidence-backed progress only."#
     )
 }
 
-/// Doctrine lines always present (bounded).
-fn doctrine_lines() -> Vec<String> {
-    vec![
-        "Inspect git status and the real module tree before mutation".into(),
-        "Run cargo check; repair one error class at a time; recompile after each fix".into(),
-        "Filesystem evidence overrides model memory of paths/modules".into(),
-        "Grep exit code 1 means no matches — not a fatal toolchain failure".into(),
-        "Keep new modules focused and preferably under ~350 lines".into(),
-        "Do not discard uncommitted work; no destructive git rewrites".into(),
-        "Bridge scans git ls-files only; never ingest secrets/raw vault files".into(),
-        "RNA is temporary; Forge owns durable source mutation".into(),
-    ]
+/// Doctrine lines always present (bounded) — constitution first when available.
+fn doctrine_lines(repo: Option<&std::path::Path>) -> Vec<String> {
+    let mut lines = crate::constitution::doctrine_from_constitution(repo);
+    // Ensure core recovery rules remain even if constitution is short
+    for extra in [
+        "Inspect git status and the real module tree before mutation",
+        "Run cargo check; repair one error class at a time; recompile after each fix",
+        "Filesystem evidence overrides model memory of paths/modules",
+        "Grep exit code 1 means no matches — not a fatal toolchain failure",
+    ] {
+        if !lines.iter().any(|l| l.contains(extra) || extra.contains(l.as_str())) {
+            lines.push(extra.into());
+        }
+    }
+    lines.truncate(14);
+    lines
 }
 
 fn governance_lines() -> Vec<String> {
@@ -117,6 +124,8 @@ fn governance_lines() -> Vec<String> {
         "Cortex promotion only via explicit forge bridge promote".into(),
         "Write/patch/run in Forge require human approval unless yolo".into(),
         "No API keys, tokens, or private material in receipts or lessons".into(),
+        "H4 selfmod: snapshot · critic · cargo check · auto-revert on fail".into(),
+        "Never modify constitution or permissions to gain power".into(),
     ]
 }
 
@@ -132,6 +141,7 @@ pub fn build_alignment(
     let lessons = if let Some(ref root) = repo {
         let _ = procedural::ensure_seed_lesson(root);
         let _ = ensure_alignment_lesson(root);
+        let _ = crate::constitution::ensure_constitution(root);
         let index = procedural::load_index(root).unwrap_or_default();
         procedural::rank_lessons(&index, task, MAX_PROMPT_LESSONS)
             .into_iter()
@@ -168,7 +178,7 @@ pub fn build_alignment(
             env!("CARGO_PKG_VERSION"),
             session.mind_name()
         ),
-        doctrine: doctrine_lines(),
+        doctrine: doctrine_lines(repo.as_deref()),
         governance: governance_lines(),
         lessons,
         bridge,
@@ -540,6 +550,7 @@ impl LumenCommand for AlignCmd {
         "align                 show living alignment state\n\
          align pulse           same as align\n\
          align seed            ensure seed + cross-AI alignment lessons\n\
+         align constitution    show / seed constitution (H4)\n\
          align for <TASK>      render ranked alignment packet for a task\n\
          align propose <OBS> -- <CORRECTION>   candidate lesson from evidence\n\
          align touches         recent AI touch log\n\
@@ -557,6 +568,25 @@ impl LumenCommand for AlignCmd {
                 Ok(CommandOutput::ok())
             }
             "seed" => cmd_seed(session),
+            "constitution" | "charter" | "law" => {
+                let root = forge_bridge::paths::discover_repository_root(&session.cwd)
+                    .unwrap_or_else(|_| session.cwd.clone());
+                let _ = crate::constitution::ensure_constitution(&root);
+                println!(
+                    "{} {}",
+                    LumenTheme::heading().paint("◈ Constitution"),
+                    LumenTheme::muted().paint(crate::constitution::CONSTITUTION_VERSION)
+                );
+                println!(
+                    "  {}",
+                    LumenTheme::muted()
+                        .paint(crate::constitution::path(&root).display().to_string())
+                );
+                for line in crate::constitution::load_text(&root).lines().take(24) {
+                    println!("  {}", LumenTheme::body().paint(line));
+                }
+                Ok(CommandOutput::ok())
+            }
             "for" => {
                 let task = args[1..].join(" ");
                 if task.trim().is_empty() {
@@ -738,7 +768,7 @@ mod tests {
             surface: "forge".into(),
             task: "fix compile".into(),
             identity: "Lumen".into(),
-            doctrine: doctrine_lines(),
+            doctrine: doctrine_lines(None),
             governance: governance_lines(),
             lessons: vec!["a".repeat(200); 5],
             bridge: vec!["b".repeat(100); 5],

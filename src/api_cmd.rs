@@ -2,6 +2,7 @@
 
 use crate::commands::{Command, CommandOutput, CommandRegistry};
 use crate::error::{LumenError, LumenResult};
+use crate::keystore::{self, KeySlot};
 use crate::learning::FeedbackKind;
 use crate::providers::{self, ProviderKind};
 use crate::shell::ShellSession;
@@ -11,6 +12,201 @@ use crate::watcher::{self, WatchTrigger};
 pub fn register_api_commands(reg: &mut CommandRegistry) {
     reg.register(Box::new(PhiCmd));
     reg.register(Box::new(ApiCmd));
+    reg.register(Box::new(PerciCmd));
+}
+
+/// Direct Perci interconnect — local Bitwork mind beside Lumen.
+struct PerciCmd;
+impl Command for PerciCmd {
+    fn name(&self) -> &str {
+        "perci"
+    }
+    fn aliases(&self) -> &[&str] {
+        &["bitwork"]
+    }
+    fn summary(&self) -> &str {
+        "Local Perci mind — associative weights, train staging, status"
+    }
+    fn help(&self) -> &str {
+        "perci                 status (in-tree LumenShell/perci)\n\
+         perci on|use          Perci-only answers (tool mode · not hybrid)\n\
+         perci hybrid on|off   Phase 3: classify → local or escalate to full mind\n\
+         perci ask <q>         one-shot through Perci weights\n\
+         perci classify <q>    Phase 2: domain label + score (JSON)\n\
+         perci train           stage approved Lumen receipts for weight rebuild\n\
+         perci path            print home / binary / weights\n\
+         \n\
+         Perci is a local Bitwork tool (200 MiB), not a full mind. Hybrid uses it\n\
+         as first-hop; PHI/NEMO/GROK handle code, failures, and deep work."
+    }
+    fn run(&self, args: &[String], s: &mut ShellSession) -> LumenResult<CommandOutput> {
+        if args.is_empty() {
+            crate::perci_bridge::print_status();
+            return Ok(CommandOutput::ok());
+        }
+        match args[0].to_lowercase().as_str() {
+            "status" | "st" => {
+                crate::perci_bridge::print_status();
+            }
+            "on" | "use" | "enable" => {
+                if !crate::perci_bridge::probe_ready() {
+                    crate::perci_bridge::print_status();
+                    return Ok(CommandOutput::err(1, "Perci not ready"));
+                }
+                s.watcher_provider = ProviderKind::Perci;
+                s.watcher_model = providers::default_model(ProviderKind::Perci).into();
+                s.watcher_enabled = true;
+                s.config.watcher_provider = "perci".into();
+                s.config.watcher_model = s.watcher_model.clone();
+                s.config.watcher_enabled = true;
+                persist_watcher(s);
+                println!(
+                    "{} {}  {}",
+                    LumenTheme::success_style().paint("mind ="),
+                    LumenTheme::aloe_bold().paint("PERCI"),
+                    LumenTheme::muted().paint("tool-only · offline (prefer: api hybrid)")
+                );
+            }
+            "hybrid" => {
+                let sub = args.get(1).map(|s| s.as_str()).unwrap_or("on");
+                match sub {
+                    "on" | "true" | "1" | "enable" => {
+                        s.config.perci_hybrid = true;
+                        if s.watcher_provider == ProviderKind::Perci {
+                            // Hybrid needs a full mind behind Perci — default Ollama.
+                            s.watcher_provider = ProviderKind::Ollama;
+                            s.watcher_model =
+                                providers::default_model(ProviderKind::Ollama).into();
+                            s.config.watcher_provider = "ollama".into();
+                            s.config.watcher_model = s.watcher_model.clone();
+                        }
+                        s.watcher_enabled = true;
+                        s.config.watcher_enabled = true;
+                        persist_watcher(s);
+                        println!(
+                            "{} {}",
+                            LumenTheme::success_style().paint("hybrid on"),
+                            LumenTheme::muted().paint(
+                                "Perci classifies → local tool or escalate to full mind"
+                            )
+                        );
+                    }
+                    "off" | "false" | "0" | "disable" => {
+                        s.config.perci_hybrid = false;
+                        persist_watcher(s);
+                        println!(
+                            "{}",
+                            LumenTheme::muted().paint("hybrid off · full mind only (no Perci hop)")
+                        );
+                    }
+                    "status" | "st" => {
+                        println!(
+                            "hybrid={}  provider={}  perci={}",
+                            s.config.perci_hybrid,
+                            s.watcher_provider.as_str(),
+                            if crate::perci_bridge::probe_ready() {
+                                "ready"
+                            } else {
+                                "miss"
+                            }
+                        );
+                    }
+                    other => {
+                        return Ok(CommandOutput::err(
+                            1,
+                            format!("perci hybrid on|off|status — not '{other}'"),
+                        ));
+                    }
+                }
+            }
+            "classify" | "route" => {
+                let q = args[1..].join(" ");
+                if q.trim().is_empty() {
+                    return Ok(CommandOutput::err(1, "perci classify <text>"));
+                }
+                match crate::perci_bridge::classify(&q) {
+                    Ok(c) => {
+                        let path = if c.prefers_local() {
+                            "local-ok"
+                        } else {
+                            "escalate"
+                        };
+                        println!(
+                            "{} {}  score={} overlap={}  → {}",
+                            LumenTheme::heading().paint("domain"),
+                            LumenTheme::aloe_bold().paint(&c.label),
+                            c.score,
+                            c.overlap,
+                            LumenTheme::muted().paint(path)
+                        );
+                    }
+                    Err(e) => return Ok(CommandOutput::err(1, e)),
+                }
+            }
+            "ask" | "q" => {
+                let q = args[1..].join(" ");
+                if q.trim().is_empty() {
+                    return Ok(CommandOutput::err(1, "perci ask <question>"));
+                }
+                match crate::perci_bridge::ask(&q) {
+                    Ok(text) => {
+                        s.last_mind_exchange = Some((q.clone(), text.clone()));
+                        println!("{}", LumenTheme::aloe_style().paint(text));
+                    }
+                    Err(e) => {
+                        return Ok(CommandOutput::err(1, e));
+                    }
+                }
+            }
+            "train" | "export" | "stage" => {
+                let path = crate::perci_bridge::export_training_staging()?;
+                println!(
+                    "{} {}",
+                    LumenTheme::success_style().paint("staged"),
+                    LumenTheme::body().paint(path.display().to_string())
+                );
+                println!(
+                    "{}",
+                    LumenTheme::muted().paint(
+                        "review/redact → rebuild in Perci: python scripts/build_weights.py"
+                    )
+                );
+            }
+            "path" | "home" | "where" => {
+                match crate::perci_bridge::discover() {
+                    Some(inst) => {
+                        println!("PERCI_HOME={}", inst.home.display());
+                        println!("PERCI_BIN={}", inst.binary.display());
+                        println!("PERCI_WEIGHTS={}", inst.weights.display());
+                    }
+                    None => {
+                        return Ok(CommandOutput::err(
+                            1,
+                            "Perci not discovered — set PERCI_HOME",
+                        ));
+                    }
+                }
+            }
+            "help" | "-h" | "--help" => {
+                println!("{}", self.help());
+            }
+            other => {
+                // Bare question: `perci who are you`
+                let q = std::iter::once(other.to_string())
+                    .chain(args[1..].iter().cloned())
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                match crate::perci_bridge::ask(&q) {
+                    Ok(text) => {
+                        s.last_mind_exchange = Some((q, text.clone()));
+                        println!("{}", LumenTheme::aloe_style().paint(text));
+                    }
+                    Err(e) => return Ok(CommandOutput::err(1, e)),
+                }
+            }
+        }
+        Ok(CommandOutput::ok())
+    }
 }
 
 struct PhiCmd;
@@ -225,18 +421,55 @@ fn record_feedback(s: &mut ShellSession, kind: FeedbackKind, feedback: &str) -> 
         )?
         .id
         .clone();
-    if kind == FeedbackKind::Good {
+    if kind == FeedbackKind::Good || kind == FeedbackKind::Correction {
         let _ = s.cortex.remember(
             crate::cortex_mem::EventKind::Insight,
-            &response,
+            if kind == FeedbackKind::Correction {
+                feedback
+            } else {
+                &response
+            },
             "human-approved",
             vec!["approved".into(), "phi-good".into()],
         );
+        // Grow Nexus: candidate procedural lesson from human-approved exchange.
+        if let Ok(root) = crate::forge_bridge::paths::discover_repository_root(&s.cwd) {
+            match crate::procedural::ingest_feedback_lesson(
+                &root,
+                &prompt,
+                if kind == FeedbackKind::Correction {
+                    feedback
+                } else {
+                    &response
+                },
+                s.watcher_provider.as_str(),
+                &s.watcher_model,
+            ) {
+                Ok(Some(id)) => {
+                    println!(
+                        "{} {}",
+                        LumenTheme::aloe_style().paint("nexus lesson candidate"),
+                        LumenTheme::muted().paint(id)
+                    );
+                }
+                Ok(None) => {}
+                Err(e) => {
+                    eprintln!(
+                        "  {}",
+                        LumenTheme::muted().paint(format!("lesson ingest skipped: {e}"))
+                    );
+                }
+            }
+        }
     }
     println!(
         "{} {}",
         LumenTheme::success_style().paint("learning receipt"),
-        LumenTheme::muted().paint(&receipt_id[..8])
+        LumenTheme::muted().paint(&receipt_id[..8.min(receipt_id.len())])
+    );
+    println!(
+        "  {}",
+        LumenTheme::muted().paint("next: perci train  ·  align  ·  evolve")
     );
     Ok(())
 }
@@ -245,13 +478,21 @@ fn record_feedback(s: &mut ShellSession, kind: FeedbackKind, feedback: &str) -> 
 fn ensure_mind_ready(s: &mut ShellSession) {
     s.watcher_enabled = true;
     if s.watcher_provider == ProviderKind::Off {
-        s.watcher_provider = ProviderKind::Ollama;
-        s.watcher_model = providers::default_model(ProviderKind::Ollama).into();
+        // Prefer GROK → NEMO → Ollama when bootstrapping.
+        let full = providers::prefer_full_mind(ProviderKind::Off);
+        s.watcher_provider = full;
+        s.watcher_model = providers::default_model(full).into();
         s.config.watcher_provider = s.watcher_provider.as_str().into();
         s.config.watcher_model = s.watcher_model.clone();
     }
     s.config.watcher_enabled = true;
     persist_watcher(s);
+    if !providers::provider_ready(s.watcher_provider) {
+        eprintln!(
+            "  {}",
+            LumenTheme::warn_style().paint(providers::preflight_hint(s.watcher_provider))
+        );
+    }
 }
 
 /// Persist watcher settings unless a bench/no-save env is set.
@@ -271,10 +512,23 @@ impl Command for ApiCmd {
         &["provider", "providers", "models"]
     }
     fn summary(&self) -> &str {
-        "Select AI provider (Ollama / OpenRouter / xAI)"
+        "Mind presets: NEMO · GROK · PHI · hybrid combos · Perci · keys"
     }
     fn help(&self) -> &str {
-        "api                 list providers\napi ollama|openrouter|xai|off\napi model <name>     set model id\napi key [clear]      load/clear OpenRouter key for this session\napi endpoint <url>   set Ollama base URL"
+        "api                         list presets + key readiness\n\
+         api presets                 same as list\n\
+         api nemo | hybrid-nemo      NEMO full mind / Perci+NEMO\n\
+         api grok | hybrid-grok      GROK full mind / Perci+GROK\n\
+         api phi  | hybrid-phi       local PHI / Perci+PHI\n\
+         api hybrid                  Perci hop; keep current full mind\n\
+         api perci | off             tool-only / mind off\n\
+         api model <name>            override model id on current preset\n\
+         api key                     key status (NEMO + GROK slots)\n\
+         api key openrouter save     durable NEMO key\n\
+         api key xai save            durable GROK key\n\
+         api endpoint <url>          Ollama base URL\n\
+         \n\
+         Options stay open: switch presets anytime; keys persist in keystore."
     }
     fn run(&self, args: &[String], s: &mut ShellSession) -> LumenResult<CommandOutput> {
         if args.is_empty() {
@@ -282,19 +536,11 @@ impl Command for ApiCmd {
             return Ok(CommandOutput::ok());
         }
         match args[0].to_lowercase().as_str() {
-            "list" | "ls" | "menu" => {
+            "list" | "ls" | "menu" | "presets" | "preset" => {
                 print_api_menu(s);
             }
-            "key" | "token" => {
-                if args.get(1).map(|v| v.as_str()) == Some("clear") {
-                    providers::clear_openrouter_session_key();
-                    println!(
-                        "{}",
-                        LumenTheme::muted().paint("OpenRouter session key cleared")
-                    );
-                } else {
-                    prompt_openrouter_key()?;
-                }
+            "key" | "token" | "keys" => {
+                return handle_api_key(&args[1..], s);
             }
             "model" => {
                 let m = args
@@ -325,138 +571,393 @@ impl Command for ApiCmd {
                 );
             }
             "help" => {
-                println!(
-                    "{}",
-                    LumenTheme::muted()
-                        .paint("api | api ollama|openrouter|xai|off | api model <name>")
-                );
+                println!("{}", self.help());
             }
             other => {
+                // Named presets first (nemo, hybrid-nemo, grok, phi, …)
+                if let Some(preset) = providers::find_preset(other) {
+                    return activate_preset(preset, s);
+                }
                 let kind = ProviderKind::parse(other).ok_or_else(|| {
                     LumenError::InvalidArgs(format!(
-                        "unknown provider '{other}' — try: ollama · openrouter · xai · off"
+                        "unknown preset '{other}' — try: api nemo · hybrid-nemo · grok · hybrid-grok · phi · hybrid · perci · off"
                     ))
                 })?;
-                if kind == ProviderKind::OpenRouter {
-                    ensure_openrouter_key()?;
+                // Fallback: bare provider → default preset for that backend
+                let fallback = match kind {
+                    ProviderKind::OpenRouter => "nemo",
+                    ProviderKind::Xai => "grok",
+                    ProviderKind::Ollama => "phi",
+                    ProviderKind::Perci => "perci",
+                    ProviderKind::Off => "off",
+                };
+                if let Some(preset) = providers::find_preset(fallback) {
+                    return activate_preset(preset, s);
                 }
-                s.watcher_provider = kind;
-                s.config.watcher_provider = kind.as_str().into();
-                if kind == ProviderKind::Off {
-                    s.watcher_enabled = false;
-                    s.config.watcher_enabled = false;
-                } else {
-                    s.watcher_enabled = true;
-                    s.config.watcher_enabled = true;
-                    // Reset model to provider default if switching
-                    let def = providers::default_model(kind);
-                    if !def.is_empty() {
-                        s.watcher_model = def.into();
-                        s.config.watcher_model = def.into();
-                    }
-                }
-                persist_watcher(s);
-                let mind = s.mind_name();
-                println!(
-                    "{} {} · model {} · voice {}",
-                    LumenTheme::success_style().paint("api →"),
-                    LumenTheme::accent().paint(kind.label()),
-                    LumenTheme::body().paint(s.watcher_model.as_str()),
-                    LumenTheme::aloe_bold().paint(mind.as_str())
-                );
-                if kind != ProviderKind::Off {
-                    println!(
-                        "  {}",
-                        LumenTheme::muted().paint(
-                            "Mind-watch observes only — never executes. Cortex memory stays aligned."
-                        )
-                    );
-                }
+                return Ok(CommandOutput::err(1, format!("unknown preset '{other}'")));
             }
         }
         Ok(CommandOutput::ok())
     }
 }
 
-fn ensure_openrouter_key() -> LumenResult<()> {
-    if providers::has_openrouter_key() {
-        return Ok(());
+fn activate_preset(
+    preset: &providers::MindPreset,
+    s: &mut ShellSession,
+) -> LumenResult<CommandOutput> {
+    // Special: api hybrid keeps current full mind
+    if preset.id == "hybrid" {
+        let full = providers::prefer_full_mind(s.watcher_provider);
+        if matches!(
+            s.watcher_provider,
+            ProviderKind::Perci | ProviderKind::Off
+        ) || !matches!(
+            s.watcher_provider,
+            ProviderKind::Ollama | ProviderKind::OpenRouter | ProviderKind::Xai
+        ) {
+            s.watcher_provider = full;
+            s.watcher_model = providers::default_model(full).into();
+            s.config.watcher_provider = full.as_str().into();
+            s.config.watcher_model = s.watcher_model.clone();
+        }
+        s.config.perci_hybrid = true;
+        s.watcher_enabled = true;
+        s.config.watcher_enabled = true;
+        persist_watcher(s);
+        print_preset_active(s, "hybrid", true);
+        return Ok(CommandOutput::ok());
     }
-    prompt_openrouter_key()
+
+    let kind = preset.kind;
+
+    if kind == ProviderKind::OpenRouter && !providers::has_openrouter_key() {
+        println!(
+            "{}",
+            LumenTheme::warn_style().paint(providers::preflight_hint(ProviderKind::OpenRouter))
+        );
+        if crate::tty::stdin_is_tty() {
+            prompt_and_store_key(KeySlot::OpenRouter, true)?;
+        } else {
+            // Still select the NEMO preset so intent is saved; chat preflights until key exists.
+            apply_preset_config(preset, s);
+            persist_watcher(s);
+            print_preset_active(s, preset.id, false);
+            return Ok(CommandOutput::err(
+                1,
+                providers::preflight_hint(ProviderKind::OpenRouter),
+            ));
+        }
+    }
+    if kind == ProviderKind::Xai && !providers::has_xai_key() {
+        println!(
+            "{}",
+            LumenTheme::warn_style().paint(providers::preflight_hint(ProviderKind::Xai))
+        );
+        if crate::tty::stdin_is_tty() {
+            prompt_and_store_key(KeySlot::Xai, true)?;
+        } else {
+            apply_preset_config(preset, s);
+            persist_watcher(s);
+            print_preset_active(s, preset.id, false);
+            return Ok(CommandOutput::err(
+                1,
+                providers::preflight_hint(ProviderKind::Xai),
+            ));
+        }
+    }
+    if kind == ProviderKind::Perci && !crate::perci_bridge::probe_ready() {
+        crate::perci_bridge::print_status();
+        return Ok(CommandOutput::err(
+            1,
+            "Perci not ready — cd perci; cargo build --release",
+        ));
+    }
+
+    apply_preset_config(preset, s);
+    persist_watcher(s);
+    print_preset_active(s, preset.id, true);
+    Ok(CommandOutput::ok())
 }
 
-fn prompt_openrouter_key() -> LumenResult<()> {
+fn apply_preset_config(preset: &providers::MindPreset, s: &mut ShellSession) {
+    let kind = preset.kind;
+    s.watcher_provider = kind;
+    s.config.watcher_provider = kind.as_str().into();
+    if kind == ProviderKind::Off {
+        s.watcher_enabled = false;
+        s.config.watcher_enabled = false;
+    } else {
+        s.watcher_enabled = true;
+        s.config.watcher_enabled = true;
+        if !preset.model.is_empty() {
+            s.watcher_model = preset.model.into();
+            s.config.watcher_model = preset.model.into();
+        }
+    }
+    if let Some(h) = preset.hybrid {
+        s.config.perci_hybrid = h;
+    }
+}
+
+fn print_preset_active(s: &ShellSession, preset_id: &str, ok: bool) {
+    let mind = s.mind_name();
+    let hybrid = s.config.perci_hybrid
+        && s.watcher_provider != ProviderKind::Off
+        && s.watcher_provider != ProviderKind::Perci;
+    let mark = if ok {
+        LumenTheme::success_style().paint("api →")
+    } else {
+        LumenTheme::warn_style().paint("api →")
+    };
     println!(
-        "{}",
-        LumenTheme::heading().paint("OpenRouter authentication")
+        "{} preset {} · {} · model {} · voice {} · hybrid {}",
+        mark,
+        LumenTheme::accent().paint(preset_id),
+        LumenTheme::body().paint(s.watcher_provider.label()),
+        LumenTheme::muted().paint(s.watcher_model.as_str()),
+        LumenTheme::aloe_bold().paint(mind.as_str()),
+        if hybrid {
+            LumenTheme::aloe_style().paint("on")
+        } else {
+            LumenTheme::muted().paint("off")
+        }
+    );
+    if s.watcher_provider != ProviderKind::Off {
+        println!(
+            "  {}",
+            LumenTheme::muted().paint(
+                "Options open: api nemo · hybrid-nemo · grok · hybrid-grok · phi · hybrid · perci"
+            )
+        );
+        if !providers::provider_ready(s.watcher_provider) {
+            println!(
+                "  {}",
+                LumenTheme::warn_style().paint(providers::preflight_hint(s.watcher_provider))
+            );
+        }
+    }
+}
+
+fn handle_api_key(args: &[String], _s: &mut ShellSession) -> LumenResult<CommandOutput> {
+    if args.is_empty() {
+        print_key_status();
+        return Ok(CommandOutput::ok());
+    }
+    let a0 = args[0].to_lowercase();
+    // Legacy: `api key clear` → openrouter session clear + durable optional
+    if a0 == "clear" && args.len() == 1 {
+        providers::clear_openrouter_session_key();
+        providers::clear_xai_session_key();
+        let _ = keystore::clear_key(KeySlot::OpenRouter);
+        let _ = keystore::clear_key(KeySlot::Xai);
+        println!(
+            "{}",
+            LumenTheme::muted().paint("cleared session + keystore keys (openrouter + xai)")
+        );
+        return Ok(CommandOutput::ok());
+    }
+    // Legacy: `api key` with no slot used to prompt openrouter session — support `api key save`
+    if matches!(a0.as_str(), "save" | "session") {
+        let durable = a0 == "save";
+        prompt_and_store_key(KeySlot::OpenRouter, durable)?;
+        return Ok(CommandOutput::ok());
+    }
+
+    let slot = KeySlot::parse(&a0).ok_or_else(|| {
+        LumenError::InvalidArgs(
+            "api key <openrouter|xai|grok> save|session|clear  ·  api key  (status)".into(),
+        )
+    })?;
+    let action = args
+        .get(1)
+        .map(|s| s.to_lowercase())
+        .unwrap_or_else(|| "status".into());
+    match action.as_str() {
+        "status" | "st" => {
+            let (st, detail) = keystore::status_for(slot);
+            println!(
+                "{} {}  {}",
+                LumenTheme::heading().paint(slot.as_str()),
+                if st == "ready" {
+                    LumenTheme::success_style().paint(st)
+                } else {
+                    LumenTheme::warn_style().paint(st)
+                },
+                LumenTheme::muted().paint(detail)
+            );
+        }
+        "save" | "store" | "durable" => {
+            prompt_and_store_key(slot, true)?;
+        }
+        "session" | "temp" | "ram" => {
+            prompt_and_store_key(slot, false)?;
+        }
+        "clear" | "rm" | "delete" => {
+            match slot {
+                KeySlot::OpenRouter => providers::clear_openrouter_session_key(),
+                KeySlot::Xai => providers::clear_xai_session_key(),
+            }
+            let removed = keystore::clear_key(slot)?;
+            println!(
+                "{} {} ({})",
+                LumenTheme::success_style().paint("cleared"),
+                slot.label(),
+                if removed {
+                    "session + keystore"
+                } else {
+                    "session (no keystore entry)"
+                }
+            );
+        }
+        other => {
+            return Ok(CommandOutput::err(
+                1,
+                format!("unknown key action '{other}' — save|session|clear|status"),
+            ));
+        }
+    }
+    Ok(CommandOutput::ok())
+}
+
+fn print_key_status() {
+    println!(
+        "{} {}",
+        LumenTheme::heading().paint("API keys"),
+        LumenTheme::muted().paint("(never in config/Cortex/git)")
+    );
+    for slot in [KeySlot::Xai, KeySlot::OpenRouter] {
+        let (st, detail) = keystore::status_for(slot);
+        println!(
+            "  {}  {}  {}",
+            LumenTheme::accent().paint(slot.as_str()),
+            if st == "ready" {
+                LumenTheme::success_style().paint(st)
+            } else {
+                LumenTheme::warn_style().paint(st)
+            },
+            LumenTheme::muted().paint(detail)
+        );
+    }
+    println!(
+        "  {}",
+        LumenTheme::muted().paint(format!("store {}", keystore::store_path_display()))
     );
     println!(
         "  {}",
-        LumenTheme::muted().paint(
-            "Paste your key below. Input is hidden and retained only for this Lumen process."
-        )
+        LumenTheme::muted().paint("api key xai save  ·  api key openrouter save  ·  api grok")
     );
-    let key = rpassword::prompt_password("  OpenRouter key: ")
-        .map_err(|e| LumenError::Other(format!("could not read OpenRouter key: {e}")))?;
+}
+
+fn prompt_and_store_key(slot: KeySlot, durable: bool) -> LumenResult<()> {
+    println!("{}", LumenTheme::heading().paint(slot.label()));
+    println!(
+        "  {}",
+        LumenTheme::muted().paint(if durable {
+            "Paste key (hidden). Saved under ~/.lumenshell/secrets — not config, Cortex, history, or git."
+        } else {
+            "Paste key (hidden). Session only — dies when Lumen exits."
+        })
+    );
+    let key = rpassword::prompt_password(format!("  {} key: ", slot.as_str()))
+        .map_err(|e| LumenError::Other(format!("could not read key: {e}")))?;
     let key = key.trim().to_string();
     if key.is_empty() {
-        return Err(LumenError::InvalidArgs(
-            "OpenRouter key cannot be empty".into(),
-        ));
+        return Err(LumenError::InvalidArgs("API key cannot be empty".into()));
     }
-    providers::set_openrouter_session_key(key);
-    println!(
-        "{}",
-        LumenTheme::success_style().paint(
-            "OpenRouter key loaded in memory - not written to config, Cortex, history, or receipts"
-        )
-    );
+    match slot {
+        KeySlot::OpenRouter => providers::set_openrouter_session_key(key.clone()),
+        KeySlot::Xai => providers::set_xai_session_key(key.clone()),
+    }
+    if durable {
+        keystore::save_key(slot, &key)?;
+        println!(
+            "{} {}",
+            LumenTheme::success_style().paint("saved durable"),
+            LumenTheme::muted().paint(keystore::store_path_display())
+        );
+    } else {
+        println!(
+            "{}",
+            LumenTheme::success_style().paint("loaded in session memory only")
+        );
+    }
     Ok(())
 }
 
 fn print_api_menu(s: &ShellSession) {
     let mind = s.mind_name();
-    println!("{}", LumenTheme::heading().paint("API / mind providers"));
+    let hybrid = s.config.perci_hybrid
+        && s.watcher_provider != ProviderKind::Off
+        && s.watcher_provider != ProviderKind::Perci;
+    let active_id = providers::active_preset_id(
+        s.watcher_provider,
+        &s.watcher_model,
+        hybrid,
+    )
+    .unwrap_or("—");
+
+    println!("{}", LumenTheme::heading().paint("Mind presets"));
     println!(
         "  {}",
-        LumenTheme::muted()
-            .paint("Pick a backend — shell voice name follows the model (PHI is local default)")
+        LumenTheme::muted().paint(
+            "Keep options open — switch anytime. Keys stay in keystore; presets only change mind path."
+        )
     );
     println!();
-    for c in providers::catalog() {
-        let active = if c.kind == ProviderKind::Off {
-            !s.watcher_enabled || s.watcher_provider == ProviderKind::Off
-        } else {
-            s.watcher_enabled && s.watcher_provider == c.kind
+    println!(
+        "  {}",
+        LumenTheme::muted().paint(format!(
+            "{:<14} {:<8} {}",
+            "PRESET", "VOICE", "PATH"
+        ))
+    );
+    for p in providers::mind_presets() {
+        if p.id == "hybrid" {
+            continue; // shown in footer; not a fixed voice
+        }
+        let mark = if p.id == active_id { "▸" } else { " " };
+        let ready = match p.kind {
+            ProviderKind::Off => true,
+            k => providers::provider_ready(k),
         };
-        let mark = if active { "▸" } else { " " };
-        let ready = if c.ready {
+        let ready_s = if ready {
             LumenTheme::success_style().paint("ready")
         } else {
             LumenTheme::warn_style().paint("setup")
         };
-        let voice = providers::mind_display_name(c.kind, c.model_hint);
+        let hy = match p.hybrid {
+            Some(true) => "hybrid",
+            Some(false) => "direct",
+            None => "—",
+        };
         println!(
-            "  {} {}  {}  {}  {}  {}",
+            "  {} {:<12} {:<8} {}  {}  {}",
             LumenTheme::accent().paint(mark),
-            LumenTheme::body().paint(format!("{:<12}", c.id)),
-            LumenTheme::muted().paint(c.model_hint),
-            ready,
-            LumenTheme::aloe_style().paint(format!("{voice:<8}")),
-            LumenTheme::muted().paint(c.note)
+            LumenTheme::body().paint(p.id),
+            LumenTheme::aloe_style().paint(p.voice),
+            ready_s,
+            LumenTheme::muted().paint(hy),
+            LumenTheme::muted().paint(p.blurb)
         );
     }
     println!();
     println!(
-        "  {} {} / {}  {} {}",
+        "  {} {}  {} {} / {}  hybrid={}",
         LumenTheme::muted().paint("active:"),
-        LumenTheme::accent().paint(s.watcher_provider.as_str()),
-        LumenTheme::body().paint(s.watcher_model.as_str()),
+        LumenTheme::accent().paint(active_id),
         LumenTheme::muted().paint("voice"),
-        LumenTheme::aloe_bold().paint(mind)
+        LumenTheme::aloe_bold().paint(mind),
+        LumenTheme::body().paint(s.watcher_model.as_str()),
+        if hybrid { "on" } else { "off" }
     );
     println!(
         "  {}",
-        LumenTheme::muted().paint("api ollama | api openrouter | api xai | api off")
+        LumenTheme::muted().paint(
+            "api nemo · hybrid-nemo · grok · hybrid-grok · phi · hybrid-phi · hybrid · perci · off"
+        )
+    );
+    println!(
+        "  {}",
+        LumenTheme::muted().paint("api key openrouter save  ·  api key xai save  ·  api key")
     );
 }

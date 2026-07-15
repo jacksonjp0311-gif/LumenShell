@@ -51,6 +51,10 @@ pub struct Config {
     /// Animate mind output top→bottom (false = instant print).
     #[serde(default = "default_true")]
     pub mind_cascade: bool,
+    /// Hybrid mind: Perci classifies/answers local domains; full mind escalates.
+    /// Default true when Perci is available — safe no-op if Perci is missing.
+    #[serde(default = "default_true")]
+    pub perci_hybrid: bool,
 }
 
 fn default_theme() -> String {
@@ -100,6 +104,7 @@ impl Default for Config {
             watcher_endpoint: default_endpoint(),
             watcher_reflect_always: false,
             mind_cascade: true,
+            perci_hybrid: true,
         }
     }
 }

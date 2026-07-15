@@ -53,6 +53,11 @@ pub fn register_builtins(reg: &mut CommandRegistry) {
     crate::api_cmd::register_api_commands(reg);
     crate::rna::register(reg);
     crate::nexus::register(reg);
+    crate::flow::register(reg);
+    crate::daily::register(reg);
+    crate::quest::register(reg);
+    crate::constitution::register(reg);
+    crate::selfmod::register(reg);
     crate::serve::register(reg);
     crate::forge_cmd::register(reg);
 }
@@ -152,12 +157,36 @@ impl Command for HelpCmd {
                 "phi / watch",
                 "Mind-watch — voice name follows API (PHI default)",
             ),
-            ("api", "Select AI provider: ollama · openrouter · xai · off"),
+            ("api", "Select AI provider: ollama · perci · openrouter · xai · off"),
+            (
+                "perci",
+                "Local Perci Bitwork mind + train staging (Desktop/perci)",
+            ),
             ("serve", "Native static file server (no Python/Node/PHP)"),
             ("stop", "Stop a managed Lumen process (serve, …)"),
             (
                 "forge",
                 "Forge coding agent in chat — thought · task · edit · recap",
+            ),
+            (
+                "flow",
+                "Lumen Flow M3/M4 — Scout→Smith→Critic→Archivist · eval",
+            ),
+            (
+                "drive",
+                "M4 daily driver board — prefer mind · go evolve",
+            ),
+            (
+                "quest",
+                "H3 research quests — hypothesis→experiment→measure→keep/revert",
+            ),
+            (
+                "constitution",
+                "H4 binding rules for every AI mind",
+            ),
+            (
+                "selfmod",
+                "H4 governed self-mod — snap·critic·forge·check·revert",
             ),
         ];
 
