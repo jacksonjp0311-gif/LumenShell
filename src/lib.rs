@@ -12,6 +12,7 @@ pub mod config;
 pub mod context;
 pub mod cortex_mem;
 pub mod error;
+pub mod forge_bridge;
 pub mod forge_cmd;
 pub mod forge_native;
 pub mod forge_stream;
