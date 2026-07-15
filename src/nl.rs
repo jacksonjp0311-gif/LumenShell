@@ -463,6 +463,13 @@ pub fn is_known_command_head(first: &str) -> bool {
         "hippo",
         "hippocampus",
         "forge",
+        "rna",
+        "align",
+        "nexus",
+        "aware",
+        "lessons",
+        "lesson",
+        "bridge",
         "serve",
         "stop",
     ];
